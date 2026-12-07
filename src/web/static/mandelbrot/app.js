@@ -60,10 +60,14 @@ const PALETTES = {
   Grey: [[0, 0, 0, 0], [0.5, 255, 255, 255]],
 };
 
+/** The GPU was taken from the page (iOS does this, for example when coming back to a page): try again. */
+class LostContext extends Error {}
+
 class Renderer {
   constructor(canvas) {
     const gl = canvas.getContext("webgl2", { antialias: false, depth: false, alpha: false });
     if (!gl) throw new Error("This browser has no WebGL 2.");
+    if (gl.isContextLost()) throw new LostContext("The graphics context is lost.");
     this.gl = gl;
     this.fractal = Renderer.program(gl, FRACTAL);
     this.blit = Renderer.program(gl, BLIT);
@@ -80,11 +84,17 @@ class Renderer {
     for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
       const s = gl.createShader(type);
       gl.shaderSource(s, source); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        if (gl.isContextLost()) throw new LostContext("The graphics context is lost.");
+        throw new Error(gl.getShaderInfoLog(s) || "The shader did not compile.");
+      }
       gl.attachShader(p, s);
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      if (gl.isContextLost()) throw new LostContext("The graphics context is lost.");
+      throw new Error(gl.getProgramInfoLog(p) || "The shaders did not link.");
+    }
     const uniforms = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const name = gl.getActiveUniform(p, i).name;
@@ -210,7 +220,11 @@ class Explorer {
     this.render = null;
     this.animation = null;
     this.lost = false;
-    this.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
+    this.canvas.addEventListener("webglcontextlost", e => {
+      e.preventDefault();
+      this.lost = true;
+      setTimeout(() => { if (this.lost) location.reload(); }, 2000);  // not given back: start afresh, same place
+    });
     this.canvas.addEventListener("webglcontextrestored", () => this.restore());
     this.resize();
     this.load(location.hash);
@@ -223,7 +237,12 @@ class Explorer {
   /** The GPU was taken away (on phones and tablets, when one draw ran too long): start again, with less
    *  work per draw. */
   restore() {
-    this.renderer = new Renderer(this.canvas);
+    try {
+      this.renderer = new Renderer(this.canvas);
+    } catch {
+      location.reload();
+      return;
+    }
     this.renderer.setPalette(PALETTES[this.paletteName]);
     this.resize();
     this.budget = Math.max(MIN_BUDGET, this.budget / 8);
@@ -465,9 +484,23 @@ class Gestures {
   }
 }
 
-try {
-  new Explorer();
-} catch (error) {
-  document.getElementById("error").textContent = error.message;
-  document.getElementById("error").hidden = false;
+/** Start; if the GPU isn't available yet, try again on a fresh canvas a moment later. */
+function launch(attempt = 0) {
+  try {
+    new Explorer();
+  } catch (error) {
+    if (error instanceof LostContext && attempt < 5) {
+      const old = document.getElementById("plane");
+      old.replaceWith(old.cloneNode());
+      setTimeout(() => launch(attempt + 1), 300 * (attempt + 1));
+      return;
+    }
+    document.getElementById("error").textContent = error instanceof LostContext
+      ? "The graphics card isn't available to this page. Browsers can block it for a while after a page has " +
+        "overloaded it; close this tab (or quit the browser), then open the page again."
+      : `The explorer could not start: ${error.message}`;
+    document.getElementById("error").hidden = false;
+  }
 }
+
+launch();
