@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kangaroo · ArrowArt</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; align-items: center; overflow: hidden;
+         background: #15171c; color: #e8e8ea; font: 15px/1.4 system-ui, sans-serif; }
+  header { width: min(96vw, 1000px); display: flex; justify-content: space-between; align-items: center;
+           gap: 12px; padding: 10px 0 8px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  .counts { display: flex; gap: 14px; color: #a9acb5; }
+  .counts b { color: #fff; }
+  button { background: #2a2e37; color: #e8e8ea; border: 1px solid #3a3f4b; border-radius: 8px;
+           padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #343945; }
+  .view { flex: 1; min-height: 0; width: min(98vw, 1000px); position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer;
+           border-radius: 12px; }
+  canvas.dragging { cursor: grabbing; }
+  .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+  .zoom button { min-width: 40px; }
+  .stats { color: #7d818c; font-size: 12px; margin: 6px 0 8px; text-align: center; }
+  .stats a { color: #a9acb5; }
+  .done { position: fixed; inset: 0; display: none; place-items: center; background: #0009; }
+  .done div { background: #22262e; padding: 24px 32px; border-radius: 14px; text-align: center; }
+  .done.show { display: grid; }
+</style>
+</head>
+<body>
+<header>
+  <h1>kangaroo</h1>
+  <div class="counts">
+    <span>Left <b id="left"></b></span><span>Lives <b id="lives"></b></span><span><b id="time">0:00</b></span>
+  </div>
+  <div><button id="hint">Hint</button> <button id="again">Restart</button></div>
+</header>
+<div class="view"><canvas id="board"></canvas>
+  <div class="zoom"><button id="out" title="Zoom out">−</button><button id="fit" title="The whole board">Fit</button><button id="in" title="Zoom in">+</button></div>
+</div>
+<p class="stats"><a href="index.html">All boards</a> · 16 arrows over 92 cells (mean length 5.8), solvable; depth 4, 9 free at the start, 4.8 free on average; lengths 2: 2, 3: 3, 4: 1, 5: 3, 6: 1, 7: 1, 8: 2, 9: 1, 10: 1, 12: 1<br>Pictures: Noto Emoji by Google (github.com/googlefonts/noto-emoji), Apache License 2.0 (LICENSE-noto-emoji.txt); turned into arrow boards.</p>
+<div class="done" id="done"><div><h2 id="verdict">Cleared!</h2><p id="score"></p><button id="replay">Play again</button></div></div>
+<script>
+const BOARD = {"rows":56,"cols":56,"background":"#ffffff","dots":"#00000024","ink":"#000000","palette":["#00eaea","#3382aa","#858686","#000000","#a6d3ff","#a9d7ff"],"arrows":[[[[34,30],[34,31],[35,31],[35,32],[35,33],[36,33],[36,34],[36,35],[35,35]],"up",4],[[[44,29],[45,29],[46,29],[46,28],[47,28],[48,28],[48,29],[47,29],[47,30],[46,30],[45,30],[45,31]],"right",4],[[[30,18],[30,19],[29,19],[29,18]],"left",4],[[[43,30],[44,30],[44,31],[43,31],[43,32],[42,32],[42,33],[41,33],[40,33],[40,32]],"left",4],[[[33,20],[34,20],[34,21],[35,21],[35,20]],"left",4],[[[37,34],[38,34],[38,33]],"left",4],[[[37,36],[37,35]],"left",4],[[[38,35],[39,35],[39,34],[40,34],[41,34]],"down",4],[[[34,19],[33,19],[32,19],[32,20],[31,20],[31,19]],"left",4],[[[34,33],[34,34],[35,34]],"down",4],[[[42,31],[41,31],[41,32]],"right",4],[[[29,20],[28,20],[28,21],[29,21],[30,21],[31,21],[32,21],[33,21]],"down",5],[[[34,32],[33,32],[32,32],[32,31],[31,31]],"up",4],[[[32,30],[31,30],[30,30],[29,30],[28,30],[28,29],[28,28]],"left",4],[[[29,28],[29,29],[30,29],[31,29],[32,29],[33,29],[33,30],[33,31]],"right",4],[[[31,28],[30,28]],"up",4]]};  // arrows: [cells from tail to head, direction, colour]
+const STEP = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+const canvas = document.getElementById("board");
+canvas.style.background = BOARD.background;
+const ctx = canvas.getContext("2d");
+let alive, owner, taps, miss, moving, hinted, size = 20;
+// The view: the board fits at zoom 1; it can be zoomed in until a cell is about 56 px, and dragged around.
+let fit = 20, zoom = 1, ox = 0, oy = 0, viewW = 0, viewH = 0;
+const maxZoom = () => Math.max(1, 56 / fit);
+
+// Each arrow's track: its own cells, then straight on from the head, far past the edge.
+const TRACKS = BOARD.arrows.map(([cells, d]) => {
+  const [dr, dc] = STEP[d];
+  const track = cells.slice();
+  let [r, c] = cells[cells.length - 1];
+  for (let k = 0; k < BOARD.rows + BOARD.cols + cells.length + 2; k++) { r += dr; c += dc; track.push([r, c]); }
+  return track;
+});
+
+function reset() {
+  alive = BOARD.arrows.map(() => true);
+  owner = new Map();
+  BOARD.arrows.forEach(([cells], i) => cells.forEach(([r, c]) => owner.set(r * BOARD.cols + c, i)));
+  taps = 0; miss = 0; moving = new Map(); hinted = -1; started = 0; finished = false;
+  document.getElementById("time").textContent = "0:00";
+  document.getElementById("done").classList.remove("show");
+}
+
+function resize() {
+  const box = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const first = viewW === 0;
+  viewW = box.width; viewH = box.height;
+  canvas.width = Math.round(viewW * dpr); canvas.height = Math.round(viewH * dpr);
+  fit = Math.min((viewW - 16) / BOARD.cols, (viewH - 16) / BOARD.rows);
+  size = fit * zoom;
+  if (first) { ox = (viewW - BOARD.cols * size) / 2; oy = (viewH - BOARD.rows * size) / 2; }
+  clampView();
+}
+
+function clampView() {  // a board smaller than the view is centred; a larger one can't be dragged away
+  const w = BOARD.cols * size, h = BOARD.rows * size, m = 40;
+  ox = w <= viewW ? (viewW - w) / 2 : Math.min(m, Math.max(viewW - w - m, ox));
+  oy = h <= viewH ? (viewH - h) / 2 : Math.min(m, Math.max(viewH - h - m, oy));
+}
+
+function zoomAt(factor, px, py) {  // the board point under (px, py) stays under it
+  const bx = (px - ox) / size, by = (py - oy) / size;
+  zoom = Math.min(maxZoom(), Math.max(1, zoom * factor));
+  size = fit * zoom;
+  ox = px - bx * size; oy = py - by * size;
+  clampView();
+}
+
+function blocker(i) {  // the first arrow with a cell in front of the head, or -1 if the way is clear
+  const [cells, d] = BOARD.arrows[i];
+  const [dr, dc] = STEP[d];
+  let [r, c] = cells[cells.length - 1];
+  for (r += dr, c += dc; r >= 0 && r < BOARD.rows && c >= 0 && c < BOARD.cols; r += dr, c += dc) {
+    const j = owner.get(r * BOARD.cols + c);
+    if (j !== undefined && alive[j]) return j;
+  }
+  return -1;
+}
+
+function at(track, t) {  // a point along the track, in pixels; t counts cells
+  const k = Math.max(0, Math.min(track.length - 2, Math.floor(t))), f = t - k;
+  const [r0, c0] = track[k], [r1, c1] = track[k + 1];
+  return [(c0 + (c1 - c0) * f + 0.5) * size, (r0 + (r1 - r0) * f + 0.5) * size];
+}
+
+function drawArrow(i, offset, colour) {
+  const track = TRACKS[i], n = BOARD.arrows[i][0].length;
+  const start = offset, end = offset + n - 1;
+  const points = [at(track, start)];
+  for (let k = Math.ceil(start + 1e-9); k < end; k++) points.push(at(track, k));
+  points.push(at(track, end));
+  const [hx, hy] = points[points.length - 1], s = size;
+  const [dr, dc] = STEP[BOARD.arrows[i][1]], a = Math.atan2(dr, dc);  // the head always points its way
+  const shape = (width, grow) => {  // the body as a thick line, the head as a triangle
+    ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    points.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.stroke();
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(s * 0.34 + grow * 1.6, 0);
+    ctx.lineTo(-s * 0.06 - grow, -s * 0.24 - grow * 1.4); ctx.lineTo(-s * 0.06 - grow, s * 0.24 + grow * 1.4);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  };
+  ctx.strokeStyle = colour; ctx.fillStyle = colour;
+  shape(THIN(), 0);
+}
+
+const THIN = () => Math.max(2, size * 0.14);  // a line, not a block: the board is a drawing
+const LIVES = 3;
+
+function frame(now) {
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = BOARD.background;
+  ctx.beginPath(); ctx.roundRect(ox * dpr - 8 * dpr, oy * dpr - 8 * dpr, (BOARD.cols * size + 16) * dpr,
+    (BOARD.rows * size + 16) * dpr, 12 * dpr); ctx.fill();
+  ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
+  ctx.fillStyle = BOARD.dots;  // the grid, as dots
+  for (let r = 0; r < BOARD.rows; r++) for (let c = 0; c < BOARD.cols; c++) {
+    ctx.beginPath(); ctx.arc((c + 0.5) * size, (r + 0.5) * size, Math.max(1, size * 0.05), 0, Math.PI * 2); ctx.fill();
+  }
+  if (started && !finished) document.getElementById("time").textContent = clock(now - started);
+  BOARD.arrows.forEach((a, i) => {
+    const m = moving.get(i);
+    if (!alive[i] && !m) return;
+    let offset = 0, colour = BOARD.palette[a[2]];
+    if (m) {
+      const t = (now - m.t) / 1000;
+      if (m.out) {
+        offset = t * 14 + t * t * 30;
+        if (offset > TRACKS[i].length - a[0].length - 1) { moving.delete(i); return; }
+      } else if (t < 0.3) {
+        offset = Math.sin(t / 0.3 * Math.PI) * 0.3; colour = "#e0413a";
+      } else moving.delete(i);
+    }
+    drawArrow(i, offset, colour);
+    if (i === hinted) {
+      const [x, y] = at(TRACKS[i], a[0].length - 1);
+      ctx.strokeStyle = BOARD.ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, size * 0.45, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  requestAnimationFrame(frame);
+}
+
+let started = 0, finished = false;
+const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function counts() {
+  const left = alive.filter(Boolean).length, lives = LIVES - miss;
+  document.getElementById("left").textContent = left;
+  document.getElementById("lives").textContent = "●".repeat(lives) + "○".repeat(miss);
+  if ((left === 0 || lives === 0) && !finished) {
+    finished = true;
+    const time = started ? clock(performance.now() - started) : "0:00";
+    document.getElementById("verdict").textContent = left === 0 ? "Cleared!" : "Out of lives";
+    document.getElementById("score").textContent = left === 0
+      ? `${time}, ${miss} ${miss === 1 ? "life" : "lives"} lost.` : `${left} arrows were left, after ${time}.`;
+    setTimeout(() => document.getElementById("done").classList.add("show"), 700);
+  }
+}
+
+// Gestures: a press that doesn't move is a tap; one finger (or the mouse) dragging pans; two fingers pinch.
+const pointers = new Map();
+let drag = null, pinch = null;
+const local = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, local(e));
+  if (pointers.size === 1) {
+    const [x, y] = local(e);
+    drag = { x, y, ox, oy, moved: false };
+  } else if (pointers.size === 2) {
+    const [[x1, y1], [x2, y2]] = [...pointers.values()];
+    pinch = { d: Math.hypot(x2 - x1, y2 - y1), zoom, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, ox, oy };
+    if (drag) drag.moved = true;  // a pinch is never a tap
+  }
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, local(e));
+  if (pinch && pointers.size >= 2) {
+    const [[x1, y1], [x2, y2]] = [...pointers.values()];
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const bx = (pinch.mx - pinch.ox) / (fit * pinch.zoom), by = (pinch.my - pinch.oy) / (fit * pinch.zoom);
+    zoom = Math.min(maxZoom(), Math.max(1, pinch.zoom * Math.hypot(x2 - x1, y2 - y1) / pinch.d));
+    size = fit * zoom;
+    ox = mx - bx * size; oy = my - by * size;
+    clampView();
+  } else if (drag) {
+    const [x, y] = local(e);
+    if (Math.hypot(x - drag.x, y - drag.y) > 6) { drag.moved = true; canvas.classList.add("dragging"); }
+    if (drag.moved) { ox = drag.ox + x - drag.x; oy = drag.oy + y - drag.y; clampView(); }
+  }
+});
+
+function release(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) {
+    if (drag && !drag.moved && e.type === "pointerup") tap(drag.x, drag.y);
+    drag = null; canvas.classList.remove("dragging");
+  }
+}
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [x, y] = local(e);
+  const mouse = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY));
+  if (e.ctrlKey || mouse) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), x, y);  // pinch, or a wheel
+  else { ox -= e.deltaX; oy -= e.deltaY; clampView(); }  // two fingers on a trackpad: pan
+}, { passive: false });
+
+document.getElementById("in").onclick = () => zoomAt(1.5, viewW / 2, viewH / 2);
+document.getElementById("out").onclick = () => zoomAt(1 / 1.5, viewW / 2, viewH / 2);
+document.getElementById("fit").onclick = () => { zoom = 1; size = fit; clampView(); };
+
+function tap(x, y) {
+  const r = Math.floor((y - oy) / size), c = Math.floor((x - ox) / size);
+  if (r < 0 || c < 0 || r >= BOARD.rows || c >= BOARD.cols) return;
+  const i = owner.get(r * BOARD.cols + c);
+  if (i === undefined || !alive[i] || finished) return;
+  taps++;
+  if (!started) started = performance.now();
+  if (blocker(i) < 0) {
+    alive[i] = false; moving.set(i, { t: performance.now(), out: true });
+    if (hinted === i) hinted = -1;
+  } else { miss++; moving.set(i, { t: performance.now(), out: false }); }
+  counts();
+}
+
+document.getElementById("hint").onclick = () => {
+  const free = alive.map((a, i) => a && blocker(i) < 0 ? i : -1).filter(i => i >= 0);
+  hinted = free.length ? free[Math.floor(Math.random() * free.length)] : -1;
+};
+document.getElementById("again").onclick = () => { reset(); counts(); };
+document.getElementById("replay").onclick = () => { reset(); counts(); };
+window.addEventListener("resize", resize);
+reset(); resize(); counts(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tulip · ArrowArt</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; align-items: center; overflow: hidden;
+         background: #15171c; color: #e8e8ea; font: 15px/1.4 system-ui, sans-serif; }
+  header { width: min(96vw, 1000px); display: flex; justify-content: space-between; align-items: center;
+           gap: 12px; padding: 10px 0 8px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  .counts { display: flex; gap: 14px; color: #a9acb5; }
+  .counts b { color: #fff; }
+  button { background: #2a2e37; color: #e8e8ea; border: 1px solid #3a3f4b; border-radius: 8px;
+           padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #343945; }
+  .view { flex: 1; min-height: 0; width: min(98vw, 1000px); position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer;
+           border-radius: 12px; }
+  canvas.dragging { cursor: grabbing; }
+  .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+  .zoom button { min-width: 40px; }
+  .stats { color: #7d818c; font-size: 12px; margin: 6px 0 8px; text-align: center; }
+  .stats a { color: #a9acb5; }
+  .done { position: fixed; inset: 0; display: none; place-items: center; background: #0009; }
+  .done div { background: #22262e; padding: 24px 32px; border-radius: 14px; text-align: center; }
+  .done.show { display: grid; }
+</style>
+</head>
+<body>
+<header>
+  <h1>tulip</h1>
+  <div class="counts">
+    <span>Left <b id="left"></b></span><span>Lives <b id="lives"></b></span><span><b id="time">0:00</b></span>
+  </div>
+  <div><button id="hint">Hint</button> <button id="again">Restart</button></div>
+</header>
+<div class="view"><canvas id="board"></canvas>
+  <div class="zoom"><button id="out" title="Zoom out">−</button><button id="fit" title="The whole board">Fit</button><button id="in" title="Zoom in">+</button></div>
+</div>
+<p class="stats"><a href="index.html">All boards</a> · 176 arrows over 1142 cells (mean length 6.5), solvable; depth 10, 37 free at the start, 26.1 free on average; lengths 2: 33, 3: 17, 4: 30, 5: 9, 6: 19, 7: 7, 8: 11, 9: 13, 10: 3, 11: 4, 12: 9, 13: 4, 14: 4, 15: 6, 16: 7<br>Pictures: Noto Emoji by Google (github.com/googlefonts/noto-emoji), Apache License 2.0 (LICENSE-noto-emoji.txt); turned into arrow boards.</p>
+<div class="done" id="done"><div><h2 id="verdict">Cleared!</h2><p id="score"></p><button id="replay">Play again</button></div></div>
+<script>
+const BOARD = {"rows":56,"cols":56,"background":"#ffffff","dots":"#00000024","ink":"#000000","palette":["#40f200","#ff30ff","#ffb2ff","#ff74ff","#a1e000","#6ce700"],"arrows":[[[[28,35],[28,36],[28,37],[28,38],[28,39],[28,40]],"right",2],[[[17,16],[17,15],[17,14],[16,14],[15,14],[14,14],[13,14],[12,14],[11,14],[11,15],[10,15],[10,14]],"left",2],[[[7,17],[7,18],[7,19],[6,19],[6,18],[5,18],[4,18],[4,19],[5,19],[5,20],[5,21],[5,22],[6,22],[6,23],[5,23],[4,23]],"up",1],[[[6,24],[5,24],[4,24],[3,24]],"up",1],[[[11,17],[11,16]],"left",2],[[[41,42],[40,42],[40,41],[40,40],[41,40],[41,41],[42,41],[43,41],[43,40],[44,40]],"down",0],[[[3,35],[3,34],[2,34],[2,35],[2,36],[3,36],[3,37]],"right",1],[[[45,18],[45,19],[44,19],[44,18]],"left",0],[[[6,35],[6,36],[5,36],[5,35],[5,34],[4,34],[4,35],[4,36],[4,37],[5,37],[6,37],[6,38],[5,38]],"up",2],[[[32,19],[32,20],[31,20],[31,19],[31,18],[30,18],[30,17],[29,17],[29,16]],"left",2],[[[51,26],[50,26],[50,27],[49,27],[49,26],[49,25],[50,25],[50,24],[51,24],[51,25],[52,25],[53,25]],"down",4],[[[8,15],[7,15],[6,15],[6,16],[6,17],[5,17],[5,16],[4,16]],"up",1],[[[32,11],[33,11]],"down",0],[[[37,14],[38,14],[39,14],[39,15],[40,15],[41,15],[41,16],[42,16]],"down",0],[[[36,15],[37,15],[38,15],[38,16],[39,16],[40,16]],"down",0],[[[53,24],[52,24],[52,23]],"left",4],[[[31,10],[31,11],[31,12],[30,12],[30,11],[30,10]],"left",0],[[[52,31],[52,30],[51,30],[51,29],[50,29],[50,28],[51,28],[51,27]],"left",0],[[[50,32],[50,31],[51,31],[51,32],[52,32],[52,33],[51,33],[50,33],[49,33],[49,34],[49,35],[49,36],[50,36],[50,35],[50,34],[51,34]],"down",0],[[[53,31],[53,30],[53,29],[53,28],[53,27],[53,26]],"left",0],[[[12,15],[12,16],[13,16],[13,15]],"left",2],[[[31,33],[31,32],[31,31],[31,30],[32,30],[32,31],[32,32],[32,33],[33,33],[33,34],[33,35]],"right",2],[[[7,39],[8,39],[8,38],[7,38]],"up",2],[[[11,37],[10,37],[9,37],[9,38],[10,38],[10,39],[9,39],[9,40],[10,40],[11,40],[11,39],[12,39],[12,40]],"right",2],[[[39,43],[38,43],[38,42],[39,42]],"down",0],[[[5,29],[5,30],[4,30],[4,29],[3,29],[3,28],[3,27],[2,27],[2,26]],"left",1],[[[16,17],[16,16],[16,15]],"left",2],[[[43,29],[44,29],[44,28],[45,28],[45,27],[46,27],[46,26],[47,26],[47,25],[48,25],[48,24],[49,24]],"down",0],[[[31,13],[32,13],[32,12]],"left",0],[[[34,45],[34,44],[34,43],[35,43],[35,44],[36,44],[36,43],[37,43],[37,44]],"right",0],[[[5,33],[6,33],[6,34]],"right",2],[[[15,20],[15,19],[14,19],[13,19],[12,19],[11,19],[10,19],[9,19],[8,19]],"up",2],[[[29,39],[29,38],[30,38],[30,39]],"right",2],[[[46,35],[47,35],[48,35]],"down",0],[[[47,33],[46,33],[46,34],[45,34],[45,33],[45,32],[46,32],[46,31],[47,31],[48,31],[48,30],[48,29],[49,29],[49,30],[50,30]],"down",0],[[[45,37],[45,38],[45,39],[46,39],[46,38],[47,38]],"down",0],[[[40,38],[40,39],[41,39],[41,38],[41,37],[41,36],[42,36],[42,37],[42,38],[42,39],[42,40]],"right",0],[[[37,41],[37,42],[36,42],[35,42]],"up",0],[[[11,36],[12,36],[12,37],[12,38],[11,38]],"up",2],[[[19,15],[18,15],[18,14],[19,14],[20,14],[21,14],[22,14],[23,14],[23,15],[24,15],[24,16],[25,16],[25,15]],"left",2],[[[3,26],[4,26],[5,26],[5,25],[4,25],[3,25]],"up",1],[[[10,34],[9,34],[9,33],[10,33],[10,32],[9,32],[8,32],[8,31],[7,31],[7,32],[7,33],[8,33],[8,34],[7,34]],"up",2],[[[37,13],[36,13],[36,14],[35,14],[34,14],[33,14],[33,13],[33,12]],"left",0],[[[52,29],[52,28],[52,27],[52,26]],"left",0],[[[4,31],[5,31],[5,32],[4,32],[4,33],[3,33],[2,33]],"up",1],[[[43,26],[44,26],[45,26],[45,25],[46,25],[46,24],[47,24],[47,23],[48,23],[48,22],[47,22],[47,21]],"left",0],[[[43,33],[43,32],[42,32],[42,33],[41,33],[41,34],[41,35]],"right",4],[[[7,22],[7,21],[6,21]],"up",1],[[[35,12],[35,13],[34,13],[34,12]],"left",0],[[[7,35],[8,35],[8,36],[7,36]],"up",2],[[[24,19],[25,19],[25,18],[25,17]],"left",2],[[[44,33],[44,34],[44,35],[45,35]],"down",0],[[[8,37],[7,37]],"up",2],[[[46,23],[45,23],[44,23],[43,23],[43,24],[43,25],[44,25],[44,24],[45,24]],"down",0],[[[26,41],[25,41],[25,40],[25,39],[25,38],[24,38],[24,39],[24,40],[24,41]],"right",2],[[[47,29],[46,29],[46,28],[47,28],[47,27]],"left",4],[[[6,31],[6,30],[6,29],[7,29],[8,29],[8,30]],"right",1],[[[27,16],[28,16],[28,17],[27,17],[26,17],[26,16],[26,15]],"left",2],[[[46,19],[46,20],[45,20],[44,20],[43,20],[42,20],[42,19],[43,19],[43,18],[42,18],[42,17],[43,17]],"down",0],[[[26,39],[27,39],[27,38],[27,37],[27,36],[27,35],[27,34],[28,34],[29,34],[30,34],[31,34],[32,34],[32,35],[32,36]],"right",2],[[[10,23],[10,24],[9,24],[9,23],[8,23],[7,23]],"up",1],[[[9,35],[9,36]],"right",2],[[[41,21],[40,21],[39,21],[39,20],[39,19],[39,18],[39,17],[40,17],[40,18],[40,19],[40,20],[41,20],[41,19],[41,18],[41,17]],"left",0],[[[46,37],[47,37],[47,36],[46,36],[45,36],[44,36],[44,37],[44,38],[44,39]],"right",0],[[[10,20],[11,20],[12,20],[13,20],[13,21],[13,22],[13,23],[13,24],[12,24],[12,23],[11,23]],"up",2],[[[39,38],[39,37],[38,37],[38,38],[38,39],[37,39],[37,40],[36,40],[36,41]],"right",4],[[[19,18],[18,18],[17,18],[17,17],[18,17],[18,16],[19,16],[20,16],[20,15]],"left",2],[[[42,35],[43,35],[43,36],[43,37],[43,38],[43,39]],"right",0],[[[43,21],[43,22],[44,22],[45,22],[46,22]],"down",0],[[[4,27],[4,28],[5,28],[5,27]],"left",1],[[[9,14],[8,14]],"up",1],[[[40,22],[41,22],[42,22],[42,21]],"left",0],[[[39,24],[40,24],[40,23],[39,23],[39,22]],"left",4],[[[10,36],[10,35],[11,35],[12,35],[12,34],[11,34]],"up",2],[[[7,20],[6,20]],"up",1],[[[19,40],[18,40],[18,39],[18,38],[17,38],[16,38],[15,38],[15,37],[15,36],[14,36],[13,36],[13,35],[13,34],[13,33],[12,33],[11,33]],"up",2],[[[33,32],[33,31],[34,31],[34,32]],"right",2],[[[37,19],[38,19]],"down",0],[[[38,17],[38,18],[37,18],[37,17],[37,16]],"left",0],[[[34,18],[35,18],[35,17],[34,17],[34,16],[33,16],[33,15],[32,15],[32,14]],"left",4],[[[14,35],[15,35],[15,34],[14,34]],"up",2],[[[48,36],[48,37]],"right",0],[[[36,17],[36,16]],"left",0],[[[10,27],[10,26],[9,26],[9,25],[8,25],[7,25],[6,25]],"up",2],[[[48,26],[48,27],[48,28],[49,28]],"down",4],[[[39,39],[39,40],[39,41]],"right",0],[[[34,23],[34,24],[33,24],[33,23],[33,22],[33,21]],"left",2],[[[7,27],[7,28],[6,28],[6,27],[6,26],[7,26],[8,26],[8,27],[9,27],[9,28],[9,29],[10,29],[10,30],[10,31]],"right",2],[[[47,32],[48,32],[49,32],[49,31]],"left",0],[[[17,41],[17,40],[17,39],[16,39],[15,39],[15,40],[15,41]],"right",2],[[[44,21],[45,21],[46,21]],"down",0],[[[47,34],[48,34],[48,33]],"left",0],[[[9,16],[8,16],[8,17],[8,18],[9,18],[10,18],[11,18],[12,18],[13,18],[14,18],[15,18],[16,18],[16,19],[16,20],[17,20],[17,19]],"left",2],[[[34,15],[35,15]],"down",0],[[[15,23],[15,24],[16,24],[16,23],[16,22],[16,21]],"left",2],[[[31,38],[31,37],[30,37],[30,36],[30,35],[29,35],[29,36],[29,37]],"right",2],[[[41,23],[42,23]],"down",0],[[[45,31],[45,30],[44,30],[44,31],[44,32]],"right",4],[[[23,39],[23,40],[23,41]],"right",2],[[[31,23],[31,24],[31,25],[31,26],[31,27],[31,28],[31,29],[32,29],[32,28],[32,27],[32,26],[32,25],[32,24],[32,23],[32,22],[32,21]],"left",2],[[[35,19],[36,19],[36,20],[37,20],[37,21],[38,21]],"down",4],[[[29,19],[29,18]],"left",2],[[[20,40],[20,39],[19,39],[19,38],[19,37],[18,37],[17,37],[16,37],[16,36],[16,35],[16,34],[16,33],[16,32],[15,32],[15,33]],"right",2],[[[43,28],[42,28],[41,28],[40,28],[39,28],[39,29],[39,30],[38,30],[37,30],[37,29],[38,29],[38,28],[37,28],[36,28],[36,29],[36,30]],"right",0],[[[11,24],[11,25],[10,25]],"up",1],[[[19,19],[18,19]],"up",2],[[[42,27],[43,27],[44,27]],"down",0],[[[10,28],[11,28],[12,28],[13,28],[14,28],[15,28],[15,29],[15,30],[15,31]],"right",2],[[[13,41],[14,41],[14,40],[13,40]],"up",2],[[[23,17],[23,16]],"left",2],[[[16,30],[16,31],[17,31],[17,32],[17,33],[18,33],[19,33],[20,33],[20,34],[19,34],[18,34],[17,34]],"up",2],[[[42,26],[41,26],[41,25],[42,25]],"down",4],[[[17,22],[17,21],[18,21],[18,20],[19,20],[20,20],[20,19],[20,18],[21,18],[21,17],[22,17],[22,16],[21,16],[21,15],[22,15]],"down",2],[[[9,30],[9,31]],"right",2],[[[24,17],[24,18],[23,18],[22,18]],"up",2],[[[25,21],[25,20],[24,20],[24,21],[23,21],[22,21],[21,21],[21,20],[22,20],[23,20],[23,19],[22,19],[21,19]],"up",2],[[[20,32],[19,32],[19,31],[20,31],[21,31],[22,31],[22,32],[21,32],[21,33],[22,33],[22,34],[21,34]],"up",2],[[[9,17],[10,17],[10,16]],"left",2],[[[21,35],[20,35],[19,35],[19,36],[18,36],[18,35],[17,35],[17,36]],"right",2],[[[14,15],[14,16],[14,17],[15,17],[15,16],[15,15]],"left",2],[[[15,27],[14,27],[14,26],[13,26],[13,25],[12,25],[12,26],[11,26]],"up",1],[[[38,40],[38,41]],"right",0],[[[30,19],[30,20],[30,21],[31,21],[31,22],[30,22],[29,22],[29,21],[29,20]],"left",2],[[[26,31],[27,31],[28,31],[28,32],[27,32],[27,33],[28,33],[29,33],[30,33]],"down",2],[[[26,38],[26,37],[25,37],[24,37],[23,37],[23,38]],"right",2],[[[31,36],[31,35]],"left",2],[[[19,17],[20,17]],"down",2],[[[12,17],[13,17]],"down",2],[[[35,29],[35,30]],"right",0],[[[26,19],[26,20],[26,21],[26,22],[25,22],[24,22],[23,22],[22,22],[21,22],[20,22],[20,21]],"left",2],[[[15,21],[15,22],[14,22],[14,21],[14,20]],"left",2],[[[13,27],[12,27],[11,27]],"up",1],[[[21,24],[20,24],[19,24],[18,24],[17,24],[17,23]],"left",2],[[[26,36],[25,36],[25,35],[26,35],[26,34],[25,34],[25,33],[26,33]],"down",2],[[[12,22],[12,21],[11,21],[11,22],[10,22],[10,21]],"left",2],[[[16,40],[16,41]],"right",2],[[[23,36],[24,36],[24,35],[23,35],[22,35],[22,36],[21,36],[20,36]],"up",2],[[[30,23],[30,24],[29,24],[29,23]],"left",2],[[[34,30],[34,29],[33,29],[33,30]],"right",2],[[[21,39],[22,39]],"down",2],[[[28,28],[27,28],[27,27],[27,26],[27,25],[27,24],[27,23],[27,22],[27,21],[28,21]],"down",2],[[[26,40],[27,40]],"down",2],[[[27,19],[27,20],[28,20],[28,19],[28,18],[27,18],[26,18]],"up",2],[[[18,26],[19,26],[19,25],[18,25],[17,25],[16,25],[16,26],[15,26],[15,25],[14,25],[14,24],[14,23]],"left",2],[[[22,41],[21,41],[21,40],[22,40]],"down",2],[[[19,27],[20,27],[20,26],[21,26],[21,25],[20,25]],"up",2],[[[20,41],[19,41],[18,41]],"up",2],[[[18,32],[18,31],[18,30],[17,30],[17,29],[18,29],[18,28],[18,27],[17,27],[17,26]],"left",2],[[[35,28],[34,28],[33,28],[33,27],[34,27]],"down",2],[[[13,37],[13,38],[13,39],[14,39]],"down",2],[[[28,22],[28,23],[28,24],[28,25],[29,25],[30,25],[30,26],[29,26],[28,26],[28,27],[29,27],[30,27]],"down",2],[[[30,29],[30,28],[29,28],[29,29],[28,29],[27,29],[27,30],[28,30],[29,30],[30,30],[30,31],[29,31],[29,32],[30,32]],"down",2],[[[39,36],[40,36],[40,37]],"right",4],[[[14,31],[13,31],[13,32],[12,32],[12,31],[12,30],[13,30],[14,30],[14,29],[13,29],[12,29],[11,29],[11,30],[11,31],[11,32]],"right",2],[[[24,34],[23,34],[23,33],[24,33]],"down",2],[[[19,29],[19,30],[20,30],[21,30],[22,30],[23,30],[24,30],[25,30],[25,31],[24,31],[23,31],[23,32],[24,32],[25,32],[26,32]],"down",2],[[[26,30],[26,29],[26,28],[26,27],[26,26],[26,25],[26,24],[26,23],[25,23],[24,23],[23,23],[22,23],[21,23],[20,23],[19,23],[18,23]],"up",2],[[[33,26],[33,25],[34,25],[34,26]],"right",2],[[[21,28],[21,27],[22,27],[22,26],[23,26],[24,26],[24,25],[24,24]],"left",2],[[[25,24],[25,25],[25,26],[25,27],[24,27],[23,27],[23,28],[23,29]],"right",2],[[[16,27],[16,28],[16,29]],"right",2],[[[22,24],[23,24],[23,25],[22,25]],"up",2],[[[22,38],[21,38],[20,38],[20,37],[21,37],[22,37]],"down",2],[[[8,24],[7,24]],"up",2],[[[14,33],[14,32]],"left",2],[[[22,28],[22,29]],"right",2],[[[25,29],[25,28],[24,28],[24,29]],"right",2],[[[21,29],[20,29]],"up",2],[[[14,38],[14,37]],"left",2],[[[38,22],[38,23]],"right",4],[[[18,22],[19,22]],"down",2],[[[8,20],[8,21],[8,22],[9,22]],"down",1],[[[9,20],[9,21]],"right",2],[[[43,30],[42,30],[42,29],[41,29],[41,30]],"right",0],[[[40,30],[40,29]],"left",0],[[[20,28],[19,28]],"up",2]]};  // arrows: [cells from tail to head, direction, colour]
+const STEP = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+const canvas = document.getElementById("board");
+canvas.style.background = BOARD.background;
+const ctx = canvas.getContext("2d");
+let alive, owner, taps, miss, moving, hinted, size = 20;
+// The view: the board fits at zoom 1; it can be zoomed in until a cell is about 56 px, and dragged around.
+let fit = 20, zoom = 1, ox = 0, oy = 0, viewW = 0, viewH = 0;
+const maxZoom = () => Math.max(1, 56 / fit);
+
+// Each arrow's track: its own cells, then straight on from the head, far past the edge.
+const TRACKS = BOARD.arrows.map(([cells, d]) => {
+  const [dr, dc] = STEP[d];
+  const track = cells.slice();
+  let [r, c] = cells[cells.length - 1];
+  for (let k = 0; k < BOARD.rows + BOARD.cols + cells.length + 2; k++) { r += dr; c += dc; track.push([r, c]); }
+  return track;
+});
+
+function reset() {
+  alive = BOARD.arrows.map(() => true);
+  owner = new Map();
+  BOARD.arrows.forEach(([cells], i) => cells.forEach(([r, c]) => owner.set(r * BOARD.cols + c, i)));
+  taps = 0; miss = 0; moving = new Map(); hinted = -1; started = 0; finished = false;
+  document.getElementById("time").textContent = "0:00";
+  document.getElementById("done").classList.remove("show");
+}
+
+function resize() {
+  const box = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const first = viewW === 0;
+  viewW = box.width; viewH = box.height;
+  canvas.width = Math.round(viewW * dpr); canvas.height = Math.round(viewH * dpr);
+  fit = Math.min((viewW - 16) / BOARD.cols, (viewH - 16) / BOARD.rows);
+  size = fit * zoom;
+  if (first) { ox = (viewW - BOARD.cols * size) / 2; oy = (viewH - BOARD.rows * size) / 2; }
+  clampView();
+}
+
+function clampView() {  // a board smaller than the view is centred; a larger one can't be dragged away
+  const w = BOARD.cols * size, h = BOARD.rows * size, m = 40;
+  ox = w <= viewW ? (viewW - w) / 2 : Math.min(m, Math.max(viewW - w - m, ox));
+  oy = h <= viewH ? (viewH - h) / 2 : Math.min(m, Math.max(viewH - h - m, oy));
+}
+
+function zoomAt(factor, px, py) {  // the board point under (px, py) stays under it
+  const bx = (px - ox) / size, by = (py - oy) / size;
+  zoom = Math.min(maxZoom(), Math.max(1, zoom * factor));
+  size = fit * zoom;
+  ox = px - bx * size; oy = py - by * size;
+  clampView();
+}
+
+function blocker(i) {  // the first arrow with a cell in front of the head, or -1 if the way is clear
+  const [cells, d] = BOARD.arrows[i];
+  const [dr, dc] = STEP[d];
+  let [r, c] = cells[cells.length - 1];
+  for (r += dr, c += dc; r >= 0 && r < BOARD.rows && c >= 0 && c < BOARD.cols; r += dr, c += dc) {
+    const j = owner.get(r * BOARD.cols + c);
+    if (j !== undefined && alive[j]) return j;
+  }
+  return -1;
+}
+
+function at(track, t) {  // a point along the track, in pixels; t counts cells
+  const k = Math.max(0, Math.min(track.length - 2, Math.floor(t))), f = t - k;
+  const [r0, c0] = track[k], [r1, c1] = track[k + 1];
+  return [(c0 + (c1 - c0) * f + 0.5) * size, (r0 + (r1 - r0) * f + 0.5) * size];
+}
+
+function drawArrow(i, offset, colour) {
+  const track = TRACKS[i], n = BOARD.arrows[i][0].length;
+  const start = offset, end = offset + n - 1;
+  const points = [at(track, start)];
+  for (let k = Math.ceil(start + 1e-9); k < end; k++) points.push(at(track, k));
+  points.push(at(track, end));
+  const [hx, hy] = points[points.length - 1], s = size;
+  const [dr, dc] = STEP[BOARD.arrows[i][1]], a = Math.atan2(dr, dc);  // the head always points its way
+  const shape = (width, grow) => {  // the body as a thick line, the head as a triangle
+    ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    points.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.stroke();
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(s * 0.34 + grow * 1.6, 0);
+    ctx.lineTo(-s * 0.06 - grow, -s * 0.24 - grow * 1.4); ctx.lineTo(-s * 0.06 - grow, s * 0.24 + grow * 1.4);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  };
+  ctx.strokeStyle = colour; ctx.fillStyle = colour;
+  shape(THIN(), 0);
+}
+
+const THIN = () => Math.max(2, size * 0.14);  // a line, not a block: the board is a drawing
+const LIVES = 3;
+
+function frame(now) {
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = BOARD.background;
+  ctx.beginPath(); ctx.roundRect(ox * dpr - 8 * dpr, oy * dpr - 8 * dpr, (BOARD.cols * size + 16) * dpr,
+    (BOARD.rows * size + 16) * dpr, 12 * dpr); ctx.fill();
+  ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
+  ctx.fillStyle = BOARD.dots;  // the grid, as dots
+  for (let r = 0; r < BOARD.rows; r++) for (let c = 0; c < BOARD.cols; c++) {
+    ctx.beginPath(); ctx.arc((c + 0.5) * size, (r + 0.5) * size, Math.max(1, size * 0.05), 0, Math.PI * 2); ctx.fill();
+  }
+  if (started && !finished) document.getElementById("time").textContent = clock(now - started);
+  BOARD.arrows.forEach((a, i) => {
+    const m = moving.get(i);
+    if (!alive[i] && !m) return;
+    let offset = 0, colour = BOARD.palette[a[2]];
+    if (m) {
+      const t = (now - m.t) / 1000;
+      if (m.out) {
+        offset = t * 14 + t * t * 30;
+        if (offset > TRACKS[i].length - a[0].length - 1) { moving.delete(i); return; }
+      } else if (t < 0.3) {
+        offset = Math.sin(t / 0.3 * Math.PI) * 0.3; colour = "#e0413a";
+      } else moving.delete(i);
+    }
+    drawArrow(i, offset, colour);
+    if (i === hinted) {
+      const [x, y] = at(TRACKS[i], a[0].length - 1);
+      ctx.strokeStyle = BOARD.ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, size * 0.45, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  requestAnimationFrame(frame);
+}
+
+let started = 0, finished = false;
+const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function counts() {
+  const left = alive.filter(Boolean).length, lives = LIVES - miss;
+  document.getElementById("left").textContent = left;
+  document.getElementById("lives").textContent = "●".repeat(lives) + "○".repeat(miss);
+  if ((left === 0 || lives === 0) && !finished) {
+    finished = true;
+    const time = started ? clock(performance.now() - started) : "0:00";
+    document.getElementById("verdict").textContent = left === 0 ? "Cleared!" : "Out of lives";
+    document.getElementById("score").textContent = left === 0
+      ? `${time}, ${miss} ${miss === 1 ? "life" : "lives"} lost.` : `${left} arrows were left, after ${time}.`;
+    setTimeout(() => document.getElementById("done").classList.add("show"), 700);
+  }
+}
+
+// Gestures: a press that doesn't move is a tap; one finger (or the mouse) dragging pans; two fingers pinch.
+const pointers = new Map();
+let drag = null, pinch = null;
+const local = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, local(e));
+  if (pointers.size === 1) {
+    const [x, y] = local(e);
+    drag = { x, y, ox, oy, moved: false };
+  } else if (pointers.size === 2) {
+    const [[x1, y1], [x2, y2]] = [...pointers.values()];
+    pinch = { d: Math.hypot(x2 - x1, y2 - y1), zoom, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, ox, oy };
+    if (drag) drag.moved = true;  // a pinch is never a tap
+  }
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, local(e));
+  if (pinch && pointers.size >= 2) {
+    const [[x1, y1], [x2, y2]] = [...pointers.values()];
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const bx = (pinch.mx - pinch.ox) / (fit * pinch.zoom), by = (pinch.my - pinch.oy) / (fit * pinch.zoom);
+    zoom = Math.min(maxZoom(), Math.max(1, pinch.zoom * Math.hypot(x2 - x1, y2 - y1) / pinch.d));
+    size = fit * zoom;
+    ox = mx - bx * size; oy = my - by * size;
+    clampView();
+  } else if (drag) {
+    const [x, y] = local(e);
+    if (Math.hypot(x - drag.x, y - drag.y) > 6) { drag.moved = true; canvas.classList.add("dragging"); }
+    if (drag.moved) { ox = drag.ox + x - drag.x; oy = drag.oy + y - drag.y; clampView(); }
+  }
+});
+
+function release(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) {
+    if (drag && !drag.moved && e.type === "pointerup") tap(drag.x, drag.y);
+    drag = null; canvas.classList.remove("dragging");
+  }
+}
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [x, y] = local(e);
+  const mouse = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Number.isInteger(e.deltaY));
+  if (e.ctrlKey || mouse) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), x, y);  // pinch, or a wheel
+  else { ox -= e.deltaX; oy -= e.deltaY; clampView(); }  // two fingers on a trackpad: pan
+}, { passive: false });
+
+document.getElementById("in").onclick = () => zoomAt(1.5, viewW / 2, viewH / 2);
+document.getElementById("out").onclick = () => zoomAt(1 / 1.5, viewW / 2, viewH / 2);
+document.getElementById("fit").onclick = () => { zoom = 1; size = fit; clampView(); };
+
+function tap(x, y) {
+  const r = Math.floor((y - oy) / size), c = Math.floor((x - ox) / size);
+  if (r < 0 || c < 0 || r >= BOARD.rows || c >= BOARD.cols) return;
+  const i = owner.get(r * BOARD.cols + c);
+  if (i === undefined || !alive[i] || finished) return;
+  taps++;
+  if (!started) started = performance.now();
+  if (blocker(i) < 0) {
+    alive[i] = false; moving.set(i, { t: performance.now(), out: true });
+    if (hinted === i) hinted = -1;
+  } else { miss++; moving.set(i, { t: performance.now(), out: false }); }
+  counts();
+}
+
+document.getElementById("hint").onclick = () => {
+  const free = alive.map((a, i) => a && blocker(i) < 0 ? i : -1).filter(i => i >= 0);
+  hinted = free.length ? free[Math.floor(Math.random() * free.length)] : -1;
+};
+document.getElementById("again").onclick = () => { reset(); counts(); };
+document.getElementById("replay").onclick = () => { reset(); counts(); };
+window.addEventListener("resize", resize);
+reset(); resize(); counts(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

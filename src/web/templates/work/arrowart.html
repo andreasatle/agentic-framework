@@ -1,0 +1,44 @@
+{% extends "work/_project.html" %}
+
+{% block body %}
+<p><a class="btn btn--primary" href="/static/arrowart/index.html">Play the boards</a></p>
+
+<h2>The game</h2>
+<p>The board is covered in arrows, each a path of cells with a head. Tap an arrow and it slides out of the board in the direction its head points, its body following along the track. It can only go if nothing else is in the way. Clear every arrow and the picture is gone.</p>
+
+<div class="callout">
+  <strong>When is a board solvable?</strong>
+  Say arrow A waits for arrow B when a cell of B lies on A's way out. A board is solvable exactly when these waits never form a loop. Removing an arrow only ever frees others, so on a board without loops a player can never get stuck: any arrow that is free now stays free.
+</div>
+
+<h2>Building boards backwards</h2>
+<p>Instead of generating a board and checking it, the generator builds it in the order a player would clear it, in reverse. Each new arrow gets a head whose way out crosses only cells that are still empty, and its body grows back from there through cells of the same colour. Since every arrow can leave before the ones placed after it, the board is solvable by construction. How far a head looks across other arrows sets how hard the board is, and arrow lengths are drawn between a shortest and a longest.</p>
+
+<h2>From picture to board</h2>
+<ul>
+  <li><strong>Simplify.</strong> The picture is shrunk to the grid, smoothed and made more cartoon-like, so small details don't turn into one-cell specks.</li>
+  <li><strong>Few colours.</strong> k-means in a perceptual colour space picks a handful of colours, then spreads them apart so neighbouring areas stand out.</li>
+  <li><strong>Whitespace.</strong> The background of the picture is found and left empty, so the shape reads as a shape.</li>
+  <li><strong>Clean lines.</strong> Thin arrows on white, or on slate when the picture is mostly pale. Colours too close to the background are shifted until they show.</li>
+</ul>
+
+<h2>Playing</h2>
+<p>Each board is one self-contained page: the board as data and a little JavaScript for drawing and tapping. Zoom with a pinch, the wheel or the buttons, and drag to pan. Three lives, a clock, a hint and a restart.</p>
+{% endblock %}
+
+{% block aside %}
+<div class="aside__box">
+  <h4>Stack</h4>
+  <ul>
+    <li>Python · Pillow · NumPy</li>
+    <li>k-means in CIELAB</li>
+    <li>Canvas and plain JavaScript</li>
+  </ul>
+</div>
+<div class="aside__box">
+  <h4>Pictures</h4>
+  <ul>
+    <li>Emoji from <a href="https://github.com/googlefonts/noto-emoji">Noto Emoji</a> by Google, Apache License 2.0</li>
+  </ul>
+</div>
+{% endblock %}

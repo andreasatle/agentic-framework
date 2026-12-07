@@ -121,6 +121,21 @@ PROJECTS: tuple[Project, ...] = (
         media="html:ocr",
     ),
     Project(
+        slug="arrowart",
+        title="ArrowArt: pictures turned into arrow puzzles",
+        summary=(
+            "A picture becomes a board of one-coloured arrows. Tap an arrow and it slides out "
+            "head first, if its path is clear. Boards are built backwards, by peeling, so "
+            "every one is solvable and a player can never get stuck."
+        ),
+        period="Dec 2026",
+        status="active",
+        tags=("puzzles", "graph theory", "k-means", "JavaScript"),
+        stat="126",
+        stat_label="playable boards from emoji, every one solvable by construction",
+        media="img:/static/img/work/arrowart-boards.png",
+    ),
+    Project(
         slug="governed-agents",
         title="Governed agent systems",
         summary=(
