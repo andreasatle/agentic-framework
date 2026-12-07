@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Wave tank</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; color: #e8e8ea; font: 14px system-ui, sans-serif;
+               overflow: hidden; overscroll-behavior: none; }
+  #tank { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; cursor: crosshair; }
+  .bar { position: fixed; left: 10px; right: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 8px;
+         align-items: center; pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  .panel { background: #15171ce0; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+           border: 1px solid #ffffff1a; border-radius: 10px; padding: 6px 10px; }
+  .info { display: flex; flex-direction: column; gap: 2px; }
+  .info b { font-size: 15px; }
+  .info small, .info a { color: #a6aab4; }
+  .settings { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+  label { display: flex; align-items: center; gap: 6px; color: #c8cbd2; }
+  input[type=range] { width: 80px; }
+  button, select { font: inherit; color: #e8e8ea; background: #2a2e37; border: 1px solid #ffffff22; border-radius: 8px;
+                   padding: 6px 10px; cursor: pointer; }
+  button:hover, select:hover { background: #343945; }
+  button.on { background: #3b6fd8; border-color: #3b6fd8; }
+  .group { display: flex; gap: 4px; }
+  #labels { position: fixed; bottom: 12px; left: 0; right: 0; display: flex; justify-content: space-around;
+            pointer-events: none; }
+  #labels span { background: #15171cd0; padding: 4px 10px; border-radius: 8px; }
+  [hidden] { display: none !important; }
+  #error { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: #222; }
+</style>
+</head>
+<body>
+<canvas id="tank"></canvas>
+<div class="bar">
+  <div class="panel info">
+    <b>Wave tank</b>
+    <small>Tap for a ripple; paint slow glass or walls.</small>
+    <small id="back" hidden><a href="/play">← Play</a></small>
+  </div>
+  <div class="panel settings">
+    <div class="group">
+      <button data-tool="waves" class="on">Waves</button>
+      <button data-tool="slow">Slow glass</button>
+      <button data-tool="wall">Wall</button>
+      <button data-tool="erase">Erase</button>
+    </div>
+    <div class="group">
+      <button data-preset="lens">Lens</button>
+      <button data-preset="slits">Two slits</button>
+      <button id="clear">Clear</button>
+    </div>
+    <label>Scheme <select id="scheme">
+      <option value="compare">2nd | 8th order</option>
+      <option value="8">8th order</option>
+      <option value="2">2nd order</option>
+    </select></label>
+    <label title="Grid points per wavelength of new pulses: fewer is harder for the scheme">Points per wavelength
+      <input id="wavelength" type="range" min="4" max="16" step="1"> <span id="ppw"></span></label>
+    <label title="How strongly small amplitudes are shown">Gain <input id="gain" type="range" min="0" max="6" step="0.25"></label>
+  </div>
+</div>
+<div id="labels"><span>2nd order</span><span>8th order</span></div>
+<div id="error" hidden></div>
+<script>document.getElementById("back").hidden = !location.pathname.startsWith("/static/");</script>
+<script type="module" src="wave.js?v=2026-12-07c"></script>
+</body>
+</html>

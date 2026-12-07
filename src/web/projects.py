@@ -218,4 +218,28 @@ TOYS: tuple[Toy, ...] = (
             ),
         ),
     ),
+    Toy(
+        title="Wave tank",
+        summary=(
+            "Waves on the GPU, with two numerical schemes side by side: tap for a ripple, paint slow glass or "
+            "walls. The left half uses second-order finite differences and smears every pulse into a trail "
+            "of ripples; the right half uses eighth order and keeps it clean."
+        ),
+        href="/static/wave/index.html",
+        image="/static/img/work/wave-lens.jpg",
+        tags=("waves", "WebGL", "finite differences"),
+        made="Written by Claude at my request, in one conversation. The methods are from the papers below.",
+        references=(
+            (
+                "Bengt Fornberg, Generation of Finite Difference Formulas on Arbitrarily Spaced Grids, "
+                "Mathematics of Computation 1988",
+                "https://doi.org/10.1090/S0025-5718-1988-0935077-0",
+            ),
+            (
+                "Cerjan, Kosloff, Kosloff and Reshef, A nonreflecting boundary condition for discrete "
+                "acoustic and elastic wave equations, Geophysics 1985",
+                "https://doi.org/10.1190/1.1441945",
+            ),
+        ),
+    ),
 )
