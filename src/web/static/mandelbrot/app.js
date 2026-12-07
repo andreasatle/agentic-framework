@@ -1,6 +1,6 @@
 // The explorer: a WebGL shader draws the set (the GPU, like the 2024 Metal version), the CPU computes one
 // reference orbit per view (orbit.js), and pointer events give drag, pinch, wheel and tap-to-zoom.
-import { BAILOUT, MAX_ITERATIONS, ORBIT_WIDTH, ReferenceOrbit, View } from "./orbit.js";
+import { BAILOUT, MAX_ITERATIONS, ORBIT_WIDTH, ReferenceOrbit, View } from "./orbit.js?v=2026-12-07c";
 
 const VERTEX = `#version 300 es
 const vec2 P[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
