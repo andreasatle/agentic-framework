@@ -160,7 +160,7 @@ function frame(now) {
     if (m) {
       const t = (now - m.t) / 1000;
       if (m.out) {
-        offset = t * 14 + t * t * 30;
+        offset = t * 40 + t * t * 120;
         if (offset > TRACKS[i].length - a[0].length - 1) { moving.delete(i); return; }
       } else if (t < 0.3) {
         offset = Math.sin(t / 0.3 * Math.PI) * 0.3; colour = "#e0413a";
