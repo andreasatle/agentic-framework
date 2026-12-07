@@ -103,6 +103,25 @@ class Renderer {
     return t;
   }
 
+  /** Mark the end of a batch of GPU work; busy() is true until the GPU has finished it. */
+  mark() {
+    const gl = this.gl;
+    this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this.sent = performance.now();
+  }
+
+  /** Whether the GPU is still on the last batch; when it has finished, `took` is how long it took (ms). */
+  busy() {
+    if (!this.sync) return false;
+    const gl = this.gl;
+    if (gl.getSyncParameter(this.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+    gl.deleteSync(this.sync);
+    this.sync = null;
+    this.took = performance.now() - this.sent;
+    return false;
+  }
+
   /** Make a render target w × h pixels (only when its size changes). */
   size(target, w, h) {
     if (target.w === w && target.h === h) return;
@@ -176,6 +195,8 @@ class Renderer {
   }
 }
 
+const MIN_BUDGET = 2e6, MAX_BUDGET = 3e10;
+
 class Explorer {
   constructor() {
     this.canvas = document.getElementById("plane");
@@ -185,16 +206,29 @@ class Explorer {
     this.saved = null;  // the Mandelbrot view to go back to from a Julia set
     this.detail = 1;
     this.period = 0.18;
-    this.budget = 2e8;  // worst-case iterations a frame may cost; adapts to the GPU
+    this.budget = 3e7;  // worst-case iterations one batch of GPU work may cost; adapts to the GPU
     this.render = null;
     this.animation = null;
-    this.last = 0;
+    this.lost = false;
+    this.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.lost = true; });
+    this.canvas.addEventListener("webglcontextrestored", () => this.restore());
     this.resize();
     this.load(location.hash);
     this.controls();
     new Gestures(this);
     window.addEventListener("resize", () => { this.resize(); this.invalidate(); });
     requestAnimationFrame(t => this.frame(t));
+  }
+
+  /** The GPU was taken away (on phones and tablets, when one draw ran too long): start again, with less
+   *  work per draw. */
+  restore() {
+    this.renderer = new Renderer(this.canvas);
+    this.renderer.setPalette(PALETTES[this.paletteName]);
+    this.resize();
+    this.budget = Math.max(MIN_BUDGET, this.budget / 8);
+    this.lost = false;
+    this.invalidate();
   }
 
   home(mode = this.mode) {
@@ -231,37 +265,51 @@ class Explorer {
     this.renderer.setOrbit(full.subarray(0, 2 * (maxIter + 1)));
     const p = { maxIter, julia, width: W, height: H, period: this.period };
     let factor = 1;
-    while (factor < 8 && (W * H * maxIter) / (factor * factor) > this.budget) factor *= 2;
+    while (factor < 32 && (W * H * maxIter) / (factor * factor) > this.budget) factor *= 2;
     const scale = v.scale / this.dpr;
     if (factor > 1) {
       const r = this.renderer;
       r.size(r.preview, Math.ceil(W / factor), Math.ceil(H / factor));
       r.draw(r.preview, factor, scale, 0, r.preview.h, p);
+      r.show(W, H, factor, 0);
+      this.batch(r.preview.w * r.preview.h * maxIter);
     }
     this.render = { p, factor, scale, done: 0 };
     this.status(maxIter);
   }
 
+  /** Send the GPU one batch, of this much worst-case work. */
+  batch(work) {
+    this.renderer.mark();
+    this.work = work;
+  }
+
+  /** Fit the work per batch to what this GPU manages: aim for about 25 ms a batch. The time is only known to
+   *  within a frame, so a fast batch just grows the budget. */
+  adapt() {
+    const took = this.renderer.took;
+    if (!this.work || took === undefined) return;
+    if (took > 40) this.budget = Math.max(MIN_BUDGET, this.budget * Math.max(0.25, 25 / took));
+    else if (took < 20) this.budget = Math.min(MAX_BUDGET, this.budget * 1.5);
+    this.work = 0;
+  }
+
   frame(now) {
-    const dt = now - this.last;
-    this.last = now;
-    if (this.working) {  // fit the work per frame to what this GPU manages
-      if (dt > 45) this.budget = Math.max(2e7, this.budget * 0.7);
-      else if (dt < 25) this.budget = Math.min(3e10, this.budget * 1.15);
-    }
-    if (this.animation) this.animation.step(now);
-    if (!this.render) this.start();
-    const r = this.render, W = this.canvas.width, H = this.canvas.height;
-    this.working = r.done < H;
-    if (this.working) {
-      const rows = Math.max(16, Math.floor(this.budget / (W * r.p.maxIter)));
-      const y1 = H - r.done, y0 = Math.max(0, y1 - rows);
-      this.renderer.draw(this.renderer.full, 1, r.scale, y0, y1, r.p);
-      r.done = H - y0;
-      this.renderer.show(W, H, r.factor, r.done);
-      if (r.done >= H) this.save();
-    }
     requestAnimationFrame(t => this.frame(t));
+    if (this.lost) return;
+    if (this.animation) this.animation.step(now);
+    if (this.renderer.busy()) return;  // never queue more work than the GPU has done: that is what freezes
+    this.adapt();
+    if (!this.render) { this.start(); return; }
+    const r = this.render, W = this.canvas.width, H = this.canvas.height;
+    if (r.done >= H) return;
+    const rows = Math.max(1, Math.floor(this.budget / (W * r.p.maxIter)));
+    const y1 = H - r.done, y0 = Math.max(0, y1 - rows);
+    this.renderer.draw(this.renderer.full, 1, r.scale, y0, y1, r.p);
+    r.done = H - y0;
+    this.renderer.show(W, H, r.factor, r.done);
+    this.batch(W * (y1 - y0) * r.p.maxIter);
+    if (r.done >= H) this.save();
   }
 
   status(maxIter) {
