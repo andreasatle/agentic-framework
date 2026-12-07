@@ -143,6 +143,11 @@ def read_play(request: Request):
     return templates.TemplateResponse("play.html", {"request": request, "toys": TOYS})
 
 
+@app.get("/play/mandelbrot", response_class=HTMLResponse)
+def read_play_mandelbrot(request: Request):
+    return templates.TemplateResponse("play/mandelbrot.html", {"request": request})
+
+
 @app.get("/work/{slug}", response_class=HTMLResponse)
 def read_work_project(request: Request, slug: str):
     project = get_project(slug)
@@ -1008,7 +1013,7 @@ def read_robots():
 
 @app.get("/sitemap.xml")
 def read_sitemap():
-    pages: list[tuple[str, str | None]] = [("/", None), ("/work", None), ("/blog", None), ("/play", None), ("/me", None)]
+    pages: list[tuple[str, str | None]] = [("/", None), ("/work", None), ("/blog", None), ("/play", None), ("/play/mandelbrot", None), ("/me", None)]
     pages += [(f"/work/{project.slug}", None) for project in PROJECTS]
     pages += [(entry.href, entry.date) for entry in (*TUTORIALS, *ESSAYS)]
     pages += [(f"/blog/{post.post_id}", seo.day(post.created_at)) for post in list_posts(visibility="public")]

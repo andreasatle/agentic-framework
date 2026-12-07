@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% set section = "play" %}
+{% block title %}How the Mandelbrot explorer is made · Andreas Atle{% endblock %}
+{% block description %}Three versions of a Mandelbrot explorer, from Rust and WebAssembly to Metal to WebGL: how it zooms to 10^13, and three ways to colour it.{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="wrap">
+    <div class="breadcrumb"><a href="/">atle.dev</a> / <a href="/play">play</a> / mandelbrot</div>
+    <h1>The Mandelbrot explorer</h1>
+    <p class="lede">Three versions over four years: Rust and WebAssembly in 2022, Swift and Metal in 2024, and now WebGL in the browser, vibe-coded together with Claude in less than an hour.</p>
+    <p><a class="btn btn--primary" href="/static/mandelbrot/index.html">Open the explorer</a></p>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="layout-2">
+    <article class="prose">
+      <h2>Three versions</h2>
+      <ul>
+        <li><strong>2022, Rust and WebAssembly.</strong> The computation in Rust, compiled for the browser, on one CPU core. Drag a box to zoom into it.</li>
+        <li><strong>2024, Swift and Metal.</strong> The same loop as a GPU shader, so every pixel is computed at once and the picture follows the mouse.</li>
+        <li><strong>2026, WebGL.</strong> The shader idea again, in the browser: drag, pinch and tap on a phone or tablet, Julia sets, and much deeper zooms.</li>
+      </ul>
+
+      <h2>Going deep</h2>
+      <p>A GPU computes in 32-bit numbers, about seven digits. Zoom in ten thousand times and neighbouring pixels become the same number: the picture turns into blocks. The explorer gets around this with <em>perturbation</em>. The CPU computes one point, the centre, in 64-bit numbers, and every pixel on the GPU computes only its small difference from that point, which 32 bits hold well. That reaches a zoom of about 10<sup>13</sup>.</p>
+      <p>One could go further by giving the centre more digits, and further again with more, but every step costs more time and memory. Like searching for the largest prime, there is always another one; at some point the wait isn't worth it.</p>
+
+      <h2>Colour</h2>
+      <p>Not deep, but it decides whether the picture looks good. Every point outside the set has an escape count: how many steps until it flies away. The colour comes from that count, and the three versions turn counts into colours in three different ways.</p>
+      <ul>
+        <li><strong>Equal shares (2022).</strong> Count how many pixels escape at each step, add the counts up, and cut the colour range so that every colour gets about the same number of pixels. This is histogram equalisation, the same trick that brightens a dull photo. It adapts by itself to any view, so the colours are always well spread. The price: it needs the whole picture before it can colour any of it, and a point's colour changes a little as you move.</li>
+        <li><strong>A square-root ramp (2024).</strong> Brightness is the square root of the count divided by the maximum number of steps, times a colour chosen with three sliders. The square root lifts the many points that escape quickly. Simple and fast, and every pixel is coloured on its own.</li>
+        <li><strong>Smooth counts through a palette (2026).</strong> The count is made fractional, from how far past the escape radius the point landed, so there are no visible steps between one count and the next. Its square root then runs through a palette that repeats. The colours stay put as you pan and zoom; a slider sets how quickly the palette repeats.</li>
+      </ul>
+      <div class="callout">
+        <strong>What makes it look good</strong>
+        Smoothness (no visible bands), contrast where the detail is (near the set), and dark for the set itself. The equal-shares idea from 2022 gives the best balance without any tuning; the smooth counts of 2026 give the cleanest gradients.
+      </div>
+    </article>
+    <aside class="aside">
+      <div class="aside__box">
+        <h4>Stack</h4>
+        <ul>
+          <li>WebGL 2 and GLSL</li>
+          <li>Plain JavaScript, no build step</li>
+          <li>Earlier: Rust, WebAssembly, Swift, Metal</li>
+        </ul>
+      </div>
+      <div class="aside__box">
+        <h4>Play</h4>
+        <ul>
+          <li><a href="/static/mandelbrot/index.html">Mandelbrot explorer</a></li>
+          <li><a href="/static/arrowart/index.html">ArrowArt</a></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
