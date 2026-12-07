@@ -193,6 +193,9 @@ TOYS: tuple[Toy, ...] = (
         href="/static/mandelbrot/index.html",
         image="/static/img/work/mandelbrot-julia.jpg",
         tags=("fractals", "WebGL", "perturbation"),
-        made="My third Mandelbrot: after Rust and WebAssembly (2022) and Swift with Metal (2024), this one written with Claude.",
+        made=(
+            "Started in Rust and WebAssembly in 2022, then Swift and Metal in 2024. This version was "
+            "vibe-coded together with Claude in less than an hour."
+        ),
     ),
 )
