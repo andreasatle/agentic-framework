@@ -34,16 +34,16 @@ void main() {
   vec2 back = uv - dt * texture(velocity, uv).xy * cell;
   result = texture(source, back) / (1.0 + dissipation * dt);
 }`,
-  // ∇·u by backward differences, as if each cell's velocity sat on its right and top faces (a staggered grid):
-  // with the forward-difference gradient below, div(grad p) is exactly the five-point Laplacian the sweeps
-  // solve, so the divergence can be driven to zero. Walls: no flow through the outer faces.
+  // ∇·u by central differences; at a wall the velocity beyond it is the mirror image (no flow through).
   divergence: `${HEAD}
 uniform sampler2D velocity;
 void main() {
   vec2 c = texture(velocity, uv).xy;
-  float r = R.x > 1.0 ? 0.0 : c.x, t = T.y > 1.0 ? 0.0 : c.y;
-  float l = L.x < 0.0 ? 0.0 : texture(velocity, L).x, b = B.y < 0.0 ? 0.0 : texture(velocity, B).y;
-  result = vec4(r - l + t - b, 0.0, 0.0, 1.0);
+  float l = L.x < 0.0 ? -c.x : texture(velocity, L).x;
+  float r = R.x > 1.0 ? -c.x : texture(velocity, R).x;
+  float b = B.y < 0.0 ? -c.y : texture(velocity, B).y;
+  float t = T.y > 1.0 ? -c.y : texture(velocity, T).y;
+  result = vec4(0.5 * (r - l + t - b), 0.0, 0.0, 1.0);
 }`,
   // One Jacobi sweep of the Poisson equation ∇²p = ∇·u on the unit grid.
   pressure: `${HEAD}
@@ -52,12 +52,12 @@ void main() {
   float l = texture(pressure, L).x, r = texture(pressure, R).x, b = texture(pressure, B).x, t = texture(pressure, T).x;
   result = vec4(0.25 * (l + r + b + t - texture(divergence, uv).x), 0.0, 0.0, 1.0);
 }`,
-  // u ← u − ∇p by forward differences (to the face the velocity sits on): what is left has no divergence.
+  // u ← u − ∇p by central differences, like the divergence (all quantities at cell centres).
   gradient: `${HEAD}
 uniform sampler2D pressure; uniform sampler2D velocity;
 void main() {
-  float c = texture(pressure, uv).x, r = texture(pressure, R).x, t = texture(pressure, T).x;
-  result = vec4(texture(velocity, uv).xy - vec2(r - c, t - c), 0.0, 1.0);
+  float l = texture(pressure, L).x, r = texture(pressure, R).x, b = texture(pressure, B).x, t = texture(pressure, T).x;
+  result = vec4(texture(velocity, uv).xy - 0.5 * vec2(r - l, t - b), 0.0, 1.0);
 }`,
   curl: `${HEAD}
 uniform sampler2D velocity;
@@ -308,7 +308,7 @@ class App {
   constructor() {
     this.canvas = document.getElementById("fluid");
     this.gpu = new Gpu(this.canvas);
-    this.settings = { cells: 160, dye: 1024, sweeps: 30, swirl: 25, drag: 0.2, fade: 0.5, brush: 1, shading: 1 };
+    this.settings = { cells: 160, dye: 1024, sweeps: 30, swirl: 25, drag: 0.2, fade: 0.15, brush: 1, shading: 1 };
     this.paused = false;
     this.last = performance.now();
     this.fingers = new Fingers(this.canvas);
