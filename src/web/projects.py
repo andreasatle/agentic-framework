@@ -156,3 +156,43 @@ PROJECTS: tuple[Project, ...] = (
 
 def get_project(slug: str) -> Project | None:
     return next((p for p in PROJECTS if p.slug == slug), None)
+
+
+@dataclass(frozen=True)
+class Toy:
+    """Something to play with, listed under /play: a game or an explorer that runs in the browser."""
+
+    title: str
+    summary: str
+    href: str  # where it runs
+    image: str
+    tags: tuple[str, ...] = field(default_factory=tuple)
+    more: str = ""  # a page on how it was made, if there is one
+    made: str = ""
+
+
+TOYS: tuple[Toy, ...] = (
+    Toy(
+        title="ArrowArt",
+        summary=(
+            "Pictures turned into arrow puzzles. Tap an arrow and it slides out head first, if its way is "
+            "clear; clear the board and the picture is gone. 126 boards, every one solvable."
+        ),
+        href="/static/arrowart/index.html",
+        image="/static/img/work/arrowart-boards.png",
+        tags=("puzzle", "touch", "JavaScript"),
+        more="/work/arrowart",
+        made="Vibe-coded with Claude in less than an hour.",
+    ),
+    Toy(
+        title="Mandelbrot explorer",
+        summary=(
+            "The Mandelbrot set and its Julia sets, drawn on the GPU as you drag and pinch. It zooms to about "
+            "10^13: each pixel follows its small difference from one orbit computed in full precision."
+        ),
+        href="/static/mandelbrot/index.html",
+        image="/static/img/work/mandelbrot-julia.jpg",
+        tags=("fractals", "WebGL", "perturbation"),
+        made="My third Mandelbrot: after Rust and WebAssembly (2022) and Swift with Metal (2024), this one written with Claude.",
+    ),
+)

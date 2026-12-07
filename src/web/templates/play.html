@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% set section = "play" %}
+{% block title %}Play · Andreas Atle{% endblock %}
+{% block description %}Games and explorers that run in the browser: ArrowArt, arrow puzzles made from pictures, and a deep-zooming Mandelbrot explorer.{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="wrap">
+    <div class="breadcrumb"><a href="/">atle.dev</a> / play</div>
+    <h1>Play</h1>
+    <p class="lede">Games and explorers that run in the browser, on a phone or tablet too.</p>
+  </div>
+</section>
+
+<section class="section" style="padding-top:56px">
+  <div class="wrap">
+    <div class="cards">
+      {% for t in toys %}
+      <div class="card reveal">
+        <a class="card__media" href="{{ t.href }}"><img src="{{ t.image }}" alt="{{ t.title }}" loading="lazy"></a>
+        <div class="card__body">
+          <h3>{{ t.title }}</h3>
+          <p>{{ t.summary }}</p>
+          {% if t.made %}<p><small>{{ t.made }}</small></p>{% endif %}
+          <div class="tags">{% for g in t.tags %}<span class="tag">{{ g }}</span>{% endfor %}</div>
+          <p><a class="btn btn--primary" href="{{ t.href }}">Play</a>
+            {% if t.more %}<a class="btn" href="{{ t.more }}">How it's made</a>{% endif %}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Mandelbrot explorer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0f13; color: #e8e8ea; font: 14px system-ui, sans-serif;
+               overflow: hidden; overscroll-behavior: none; }
+  #plane { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
+  .bar { position: fixed; left: 10px; right: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 8px;
+         align-items: center; pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  .panel { background: #15171ccc; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+           border: 1px solid #ffffff1a; border-radius: 10px; padding: 6px 10px; }
+  .info { display: flex; flex-direction: column; gap: 2px; }
+  .info b { font-size: 15px; }
+  .info small { color: #a6aab4; font-variant-numeric: tabular-nums; }
+  .info a { color: #a6aab4; }
+  .settings { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-left: auto; }
+  label { display: flex; align-items: center; gap: 6px; color: #c8cbd2; }
+  input[type=range] { width: 90px; }
+  button, select { font: inherit; color: #e8e8ea; background: #2a2e37; border: 1px solid #ffffff22; border-radius: 8px;
+                   padding: 6px 10px; cursor: pointer; }
+  button:hover, select:hover { background: #343945; }
+  .zoom { position: fixed; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+  .zoom button { min-width: 42px; font-size: 16px; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none;
+           opacity: 0.7; background: linear-gradient(#fff, #fff) center / 1px 100% no-repeat,
+                                     linear-gradient(#fff, #fff) center / 100% 1px no-repeat;
+           mix-blend-mode: difference; }
+  .hint { position: fixed; left: 10px; bottom: 10px; color: #a6aab4; font-size: 12px; max-width: 60vw; }
+  #deepest { color: #ffcf6e; }
+  [hidden] { display: none !important; }
+  #error { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="plane"></canvas>
+<div id="cross"></div>
+<div class="bar">
+  <div class="panel info">
+    <b id="which">Mandelbrot set</b>
+    <small><span id="zoom"></span> · <span id="iterations"></span>
+      <span id="deepest" hidden> · as deep as 64-bit numbers go</span></small>
+    <small id="back" hidden><a href="/play">← Play</a></small>
+  </div>
+  <div class="panel settings">
+    <button id="julia">Julia set here</button>
+    <label>Colours <select id="palette"></select></label>
+    <label title="More iterations show more detail near the set, and take longer">Detail
+      <input id="detail" type="range" min="-2" max="3" step="0.25"></label>
+    <label title="How quickly the colours repeat">Bands <input id="bands" type="range" min="-5" max="1" step="0.1"></label>
+  </div>
+</div>
+<div class="hint">Tap to zoom in, right-click or shift-click to zoom out. Drag to move, pinch or scroll to zoom.
+  "Julia set here" draws the Julia set of the point under the cross.</div>
+<div class="zoom panel">
+  <button id="out" aria-label="Zoom out">−</button>
+  <button id="home">Home</button>
+  <button id="in" aria-label="Zoom in">+</button>
+</div>
+<div id="error" hidden></div>
+<script>document.getElementById("back").hidden = !location.pathname.startsWith("/static/");</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

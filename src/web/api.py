@@ -43,7 +43,7 @@ from web.schemas import (
     TitleSuggestRequest,
 )
 from web.security import require_admin, security
-from web.projects import PROJECTS, get_project
+from web.projects import PROJECTS, TOYS, get_project
 from web.tutorials import ESSAYS, TUTORIALS
 from web import seo
 from document_writer.domain.intent.types import IntentEnvelope
@@ -136,6 +136,11 @@ def read_work_index(request: Request):
     return templates.TemplateResponse(
         "work_index.html", {"request": request, "projects": PROJECTS}
     )
+
+
+@app.get("/play", response_class=HTMLResponse)
+def read_play(request: Request):
+    return templates.TemplateResponse("play.html", {"request": request, "toys": TOYS})
 
 
 @app.get("/work/{slug}", response_class=HTMLResponse)
@@ -1003,7 +1008,7 @@ def read_robots():
 
 @app.get("/sitemap.xml")
 def read_sitemap():
-    pages: list[tuple[str, str | None]] = [("/", None), ("/work", None), ("/blog", None), ("/me", None)]
+    pages: list[tuple[str, str | None]] = [("/", None), ("/work", None), ("/blog", None), ("/play", None), ("/me", None)]
     pages += [(f"/work/{project.slug}", None) for project in PROJECTS]
     pages += [(entry.href, entry.date) for entry in (*TUTORIALS, *ESSAYS)]
     pages += [(f"/blog/{post.post_id}", seo.day(post.created_at)) for post in list_posts(visibility="public")]
