@@ -169,6 +169,7 @@ class Toy:
     tags: tuple[str, ...] = field(default_factory=tuple)
     more: str = ""  # a page on how it was made, if there is one
     made: str = ""
+    references: tuple[tuple[str, str], ...] = ()  # (text, url): the methods it is built on
 
 
 TOYS: tuple[Toy, ...] = (
@@ -197,6 +198,24 @@ TOYS: tuple[Toy, ...] = (
         made=(
             "Started in Rust and WebAssembly in 2022, then Swift and Metal in 2024. This version was "
             "vibe-coded together with Claude in less than an hour."
+        ),
+    ),
+    Toy(
+        title="Ink in water",
+        summary=(
+            "Stir coloured ink with your fingers. The incompressible Navier–Stokes equations, solved on the GPU "
+            "every frame: a pressure solve keeps the water from compressing, and small swirls are kept alive."
+        ),
+        href="/static/fluid/index.html",
+        image="/static/img/work/fluid-ink.jpg",
+        tags=("fluids", "WebGL", "Navier–Stokes"),
+        made="Written by Claude at my request, in one conversation. The method is from the papers below.",
+        references=(
+            ("Jos Stam, Stable Fluids, SIGGRAPH 1999", "https://doi.org/10.1145/311535.311548"),
+            (
+                "Fedkiw, Stam and Jensen, Visual Simulation of Smoke, SIGGRAPH 2001",
+                "https://doi.org/10.1145/383259.383260",
+            ),
         ),
     ),
 )

@@ -22,6 +22,7 @@
           <h3>{{ t.title }}</h3>
           <p>{{ t.summary }}</p>
           {% if t.made %}<p><small>{{ t.made }}</small></p>{% endif %}
+          {% if t.references %}<ul>{% for text, url in t.references %}<li><small><a href="{{ url }}">{{ text }}</a></small></li>{% endfor %}</ul>{% endif %}
           <div class="tags">{% for g in t.tags %}<span class="tag">{{ g }}</span>{% endfor %}</div>
           <p><a class="btn btn--primary" href="{{ t.href }}">Play</a>
             {% if t.more %}<a class="btn" href="{{ t.more }}">How it's made</a>{% endif %}</p>
