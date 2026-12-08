@@ -86,6 +86,10 @@ ${FIT_CODE}
   float sigma = edge < sponge.x ? sponge.y * pow((sponge.x - edge) / sponge.x, 2.0) : 0.0;
   float v2 = c * c;
   float next = (2.0 * u - (1.0 - sigma) * s.g + v2 * (lap + src)) / (1.0 + sigma);
+  // The safety net: whatever is painted, nothing can grow without bound. Waves stay far below the limit, so this
+  // never touches them; an unstable mode (none found, but not proven impossible) would saturate, not overflow.
+  if (isnan(next) || isinf(next)) next = 0.0;
+  next = clamp(next, -100.0, 100.0);
   result = vec4(next, u, 0.0, 1.0);
 }`;
 
