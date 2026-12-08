@@ -2,12 +2,32 @@
 //
 // Leapfrog in time:  u⁺ = 2u − u⁻ + (v dt/dx)² (L u + s),  with L the Laplacian stencil on the unit grid:
 //   2nd order: the five-point stencil,  8th order: nine points on each axis (coefficients below).
-// Both use the same time step, Courant number v·dt/dx = 0.5, which is stable for both (the 8th-order limit in 2D
-// is about 0.55), so the only difference between them is the spatial dispersion.
+// Both use the Courant number v·dt/dx = 0.5 in water, stable for both (the 8th-order limit in 2D is about 0.55).
+// Fitted: 49 points (radius 3) whose weights depend on the Courant number and are fitted to the exact time-stepping
+//   symbol −4 sin²(C|ξ|/2) (tools/fit_stencil.py), so they cancel the time step's dispersion too, and stay stable at
+//   C = 1.5 in water: three times the time step. A coupling between two cells uses the weights of the faster one,
+//   scaled by the row's own C², which keeps the eigenvalues real and in range at a jump in speed (the study is in
+//   ~/Projects/OptFD/study). Known cost: reflections from an edge come out 20 to 50% too strong.
+// Pulses are timed in physical time (cells travelled in water), so runs with different time steps stay in step.
 // The edges are a sponge layer that damps outgoing waves; walls hold the water still (u = 0, a hard reflection).
 
-const COURANT = 0.5;
+import { FIT_MAX, FIT_STEPS, FIT_FAMILIES, FIT_WEIGHTS } from "./weights.js?v=2026-12-08a";
+
 const MAX_SOURCES = 16;
+const ORDER = { "2": 2, "8": 8, "fit": 3 };
+const NAME = { "2": "2nd order", "8": "8th order", "fit": "fitted" };
+// Each choice is one or two runs (left, right): a scheme and the Courant number in water.
+const SCHEMES = {
+  "2|8": [["2", 0.5], ["8", 0.5]],
+  "8|fit": [["8", 0.5], ["fit", 0.5]],
+  "8|fit3": [["8", 0.5], ["fit", 1.5]],
+  "8": [["8", 0.5]],
+  "2": [["2", 0.5]],
+  "fit3": [["fit", 1.5]],
+};
+// The fitted stencil's couplings, unrolled: each offset and its mirror, with its family's weight.
+const FIT_CODE = FIT_FAMILIES.map((family, f) =>
+  family.map(([a, b]) => `    lap += pair(p, ivec2(${a}, ${b}), ${f}, c, u);`).join("\n")).join("\n");
 const VERTEX = `#version 300 es
 const vec2 P[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
 out vec2 uv;
@@ -17,23 +37,37 @@ const STEP = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D state;     // r: u now, g: u one step ago
 uniform sampler2D material;  // r: speed (1 = water, 0.5 = slow glass), g: wall
-uniform float courant2;
-uniform int order;
+uniform float courant;       // in water
+uniform int order;           // 2, 8, or 3 for the fitted stencil
+uniform sampler2D fit;       // r: fitted weight / C² of family y at C = x * ${FIT_MAX} / ${FIT_STEPS}
 uniform vec2 sponge;         // width in cells, strength
 uniform int count;
 uniform vec4 sources[${MAX_SOURCES}];  // x, y (cells), amplitude now, kind (0 point, 1 horizontal line at y)
 out vec4 result;
 ivec2 size;
 float U(ivec2 p) { return texelFetch(state, clamp(p, ivec2(0), size - 1), 0).r; }
+float C(ivec2 p) { return courant * texelFetch(material, clamp(p, ivec2(0), size - 1), 0).r; }
+float weight(int f, float c) {
+  float x = clamp(c / ${FIT_MAX}, 0.0, 1.0) * ${FIT_STEPS}.0;
+  int i = min(int(x), ${FIT_STEPS - 1});
+  return mix(texelFetch(fit, ivec2(i, f), 0).r, texelFetch(fit, ivec2(i + 1, f), 0).r, x - float(i));
+}
+// The coupling with p + o and p − o, each with the weights of the faster of the two cells.
+float pair(ivec2 p, ivec2 o, int f, float c, float u) {
+  return weight(f, max(c, C(p + o))) * (U(p + o) - u) + weight(f, max(c, C(p - o))) * (U(p - o) - u);
+}
 void main() {
   size = textureSize(state, 0);
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec2 s = texelFetch(state, p, 0).rg;
   vec2 m = texelFetch(material, p, 0).rg;
   if (m.g > 0.5) { result = vec4(0.0); return; }
-  float u = s.r, lap;
+  float u = s.r, lap, c = courant * m.r;
   if (order == 2) {
     lap = U(p + ivec2(1, 0)) + U(p - ivec2(1, 0)) + U(p + ivec2(0, 1)) + U(p - ivec2(0, 1)) - 4.0 * u;
+  } else if (order == 3) {
+    lap = 0.0;
+${FIT_CODE}
   } else {
     const float c[5] = float[5](-205.0 / 72.0, 8.0 / 5.0, -1.0 / 5.0, 8.0 / 315.0, -1.0 / 560.0);
     lap = 2.0 * c[0] * u;
@@ -50,7 +84,7 @@ void main() {
   }
   float edge = min(min(q.x, float(size.x) - q.x), min(q.y, float(size.y) - q.y));
   float sigma = edge < sponge.x ? sponge.y * pow((sponge.x - edge) / sponge.x, 2.0) : 0.0;
-  float v2 = m.r * m.r * courant2;
+  float v2 = c * c;
   float next = (2.0 * u - (1.0 - sigma) * s.g + v2 * (lap + src)) / (1.0 + sigma);
   result = vec4(next, u, 0.0, 1.0);
 }`;
@@ -97,6 +131,7 @@ class Gpu {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);  // material rows are 2 bytes a cell: an odd width is not 4-byte aligned
     this.step = this.program(STEP);
     this.display = this.program(DISPLAY);
+    this.fit = this.texture(FIT_STEPS + 1, FIT_FAMILIES.length, gl.R32F, gl.RED, gl.FLOAT, new Float32Array(FIT_WEIGHTS.flat()));
   }
 
   program(fragment) {
@@ -197,37 +232,54 @@ class Material {
   }
 }
 
-/** Pulses in time: a Ricker wavelet with a given number of grid points per wavelength (in water). */
+/** Pulses in time: a Ricker wavelet with a given number of grid points per wavelength (in water).
+ *  Time is measured in cells travelled in water, so it means the same for every time step. */
 class Pulse {
   constructor(x, y, start, pointsPerWavelength, kind = 0, strength = 1) {
     this.x = x; this.y = y; this.start = start; this.kind = kind; this.strength = strength;
-    this.f = COURANT / pointsPerWavelength;  // cycles per time step
+    this.f = 1 / pointsPerWavelength;  // cycles per unit of time
     this.t0 = 1.2 / this.f;
   }
 
-  amplitude(step) {
-    const a = Math.PI * this.f * (step - this.start - this.t0);
+  amplitude(time) {
+    const a = Math.PI * this.f * (time - this.start - this.t0);
     return this.strength * (1 - 2 * a * a) * Math.exp(-a * a);
   }
 
-  done(step) { return step - this.start > 2.4 * this.t0; }
+  done(time) { return time - this.start > 2.4 * this.t0; }
+}
+
+/** One simulation: a field, its scheme, and its Courant number in water. */
+class Run {
+  constructor(gpu, w, h) { this.field = gpu.field(w, h); this.scheme = "8"; this.courant = 0.5; this.step = 0; }
+  get time() { return this.step * this.courant; }
 }
 
 class Tank {
   constructor(gpu, w, h) {
     this.gpu = gpu; this.w = w; this.h = h;
     this.material = new Material(gpu, w, h);
-    this.left = gpu.field(w, h);   // the 2nd-order scheme (or the only one)
-    this.right = gpu.field(w, h);  // the 8th-order scheme
+    this.pair = [new Run(gpu, w, h), new Run(gpu, w, h)];
+    this.runs = this.pair;
     this.pulses = [];
-    this.step = 0;
+    this.time = 0;
+  }
+
+  /** Choose the schemes: one run, or two shown side by side. */
+  use(choice) {
+    this.runs = SCHEMES[choice].map(([scheme, courant], i) => Object.assign(this.pair[i], { scheme, courant }));
+    this.reset();
   }
 
   reset() {
     const gl = this.gpu.gl;
-    for (const f of [this.left, this.right]) for (const t of [f.read, f.write]) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, t.buffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    for (const r of this.pair) {
+      for (const t of [r.field.read, r.field.write]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.buffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      r.step = 0;
     }
+    this.time = 0;
     this.pulses = [];
   }
 
@@ -236,47 +288,48 @@ class Tank {
     if (this.pulses.length > MAX_SOURCES) this.pulses.shift();
   }
 
-  /** One time step of the field with the given spatial order. */
-  advance(field, order) {
-    const gl = this.gpu.gl, { p, u } = this.gpu.step;
+  /** One time step of a run. */
+  advance(run) {
+    const gl = this.gpu.gl, { p, u } = this.gpu.step, field = run.field;
     gl.useProgram(p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, field.write.buffer);
     gl.viewport(0, 0, this.w, this.h);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, field.read.texture);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.material.texture);
     gl.uniform1i(u.state, 0); gl.uniform1i(u.material, 1);
-    gl.uniform1f(u.courant2, COURANT * COURANT);
-    gl.uniform1i(u.order, order);
-    gl.uniform2f(u.sponge, 40, 0.08);
+    gl.uniform1f(u.courant, run.courant);
+    gl.uniform1i(u.order, ORDER[run.scheme]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.gpu.fit);
+    gl.uniform1i(u.fit, 2);
+    gl.uniform2f(u.sponge, 40, 0.08 * run.courant / 0.5);  // the same damping per unit of time
     const data = new Float32Array(4 * MAX_SOURCES);
-    this.pulses.forEach((s, i) => data.set([s.x, s.y, s.amplitude(this.step), s.kind], 4 * i));
+    this.pulses.forEach((s, i) => data.set([s.x, s.y, s.amplitude(run.time), s.kind], 4 * i));
     gl.uniform1i(u.count, this.pulses.length);
     gl.uniform4fv(u.sources, data);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     field.swap();
+    run.step++;
   }
 
-  /** Advance n steps: both schemes when comparing, otherwise only the chosen one. */
-  run(n, scheme) {
+  /** Advance every run by the same physical time (cells travelled in water). */
+  run(duration) {
     this.material.upload();
-    for (let i = 0; i < n; i++) {
-      if (scheme === "compare") { this.advance(this.left, 2); this.advance(this.right, 8); }
-      else this.advance(this.left, scheme === "2" ? 2 : 8);
-      this.step++;
-      this.pulses = this.pulses.filter(s => !s.done(this.step));
-    }
+    this.time += duration;
+    for (const r of this.runs) while (r.time + r.courant / 2 <= this.time) this.advance(r);
+    const slowest = Math.min(...this.runs.map(r => r.time));
+    this.pulses = this.pulses.filter(s => !s.done(slowest));
   }
 
-  draw(width, height, scheme, gain) {
-    const gl = this.gpu.gl, { p, u } = this.gpu.display;
+  draw(width, height, gain) {
+    const gl = this.gpu.gl, { p, u } = this.gpu.display, [left, right = left] = this.runs;
     gl.useProgram(p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.left.read.texture);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.right.read.texture);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, left.field.read.texture);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, right.field.read.texture);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.material.texture);
     gl.uniform1i(u.left, 0); gl.uniform1i(u.right, 1); gl.uniform1i(u.material, 2);
-    gl.uniform1i(u.split, scheme === "compare" ? 1 : 0);
+    gl.uniform1i(u.split, this.runs.length > 1 ? 1 : 0);
     gl.uniform1f(u.gain, gain);
     gl.uniform2f(u.pixel, 1 / width, 1 / height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -287,11 +340,11 @@ class App {
   constructor() {
     this.canvas = document.getElementById("tank");
     this.gpu = new Gpu(this.canvas);
-    this.scheme = "compare";
+    this.scheme = "2|8";
     this.tool = "waves";
     this.wavelength = 8;
     this.gain = 6;
-    this.speed = 3;  // time steps per frame: about 90 cells a second at 60 frames a second
+    this.speed = 1.5;  // cells travelled in water per frame: about 90 a second at 60 frames a second
     this.resize();
     this.controls();
     this.pointer();
@@ -308,7 +361,7 @@ class App {
     this.canvas.width = Math.round(box.width * dpr); this.canvas.height = Math.round(box.height * dpr);
     const short = 420, a = box.width / box.height;
     const [w, h] = a >= 1 ? [Math.round(short * a), short] : [short, Math.round(short / a)];
-    if (!this.tank || this.tank.w !== w || this.tank.h !== h) this.tank = new Tank(this.gpu, w, h);
+    if (!this.tank || this.tank.w !== w || this.tank.h !== h) { this.tank = new Tank(this.gpu, w, h); this.tank.use(this.scheme); }
   }
 
   /** A screen point as grid cells (y up). */
@@ -323,7 +376,7 @@ class App {
       const [x, y] = this.cell(e), t = this.tank;
       if (this.tool === "waves") {
         if (first || Math.hypot(x - last[0], y - last[1]) > 2.5 * this.wavelength) {
-          t.add(new Pulse(x, y, t.step, this.wavelength)); last = [x, y];
+          t.add(new Pulse(x, y, t.time, this.wavelength)); last = [x, y];
         }
         return;
       }
@@ -342,7 +395,7 @@ class App {
 
   /** Scenes to start from. Waves run upwards, along the divider, so both halves show the same wavefront. */
   preset(name) {
-    const t = this.tank, m = t.material, w = t.w, h = t.h, line = y => new Pulse(0, y, t.step, this.wavelength, 1, 0.5);
+    const t = this.tank, m = t.material, w = t.w, h = t.h, line = y => new Pulse(0, y, t.time, this.wavelength, 1, 0.5);
     t.reset(); m.clear();
     if (name === "lens") {
       m.disc(w / 2, h * 0.55, Math.min(w, h) * 0.3, Material.SLOW, false);
@@ -354,18 +407,18 @@ class App {
       m.rect(w / 2 + apart / 2 + gap / 2, y, w, y + 4, Material.WATER, true);
       for (let k = 0; k < 4; k++) {
         const p = line(h * 0.12);
-        p.start += k * 3 * this.wavelength / COURANT;
+        p.start += k * 3 * this.wavelength;
         t.add(p);
       }
     } else if (name === "pulse") {
-      t.add(new Pulse(w / 2, h / 2, t.step, this.wavelength));
+      t.add(new Pulse(w / 2, h / 2, t.time, this.wavelength));
     }
   }
 
   controls() {
     const $ = id => document.getElementById(id);
     $("scheme").value = this.scheme;
-    $("scheme").onchange = () => { this.scheme = $("scheme").value; this.tank.reset(); this.preset("pulse"); this.labels(); };
+    $("scheme").onchange = () => { this.scheme = $("scheme").value; this.tank.use(this.scheme); this.preset("pulse"); this.labels(); };
     for (const b of document.querySelectorAll("[data-tool]")) {
       b.onclick = () => {
         this.tool = b.dataset.tool;
@@ -383,8 +436,11 @@ class App {
   }
 
   labels() {
-    const compare = this.scheme === "compare";
-    document.getElementById("labels").hidden = !compare;
+    const runs = SCHEMES[this.scheme], spans = document.querySelectorAll("#labels span");
+    document.getElementById("labels").hidden = runs.length < 2;
+    runs.forEach(([scheme, courant], i) => {
+      if (spans[i]) spans[i].textContent = NAME[scheme] + (courant > 0.5 ? `, ${courant / 0.5}× the time step` : "");
+    });
   }
 
   frame() {
@@ -395,8 +451,8 @@ class App {
       if (gl.getSyncParameter(this.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return;
       gl.deleteSync(this.sync);
     }
-    this.tank.run(this.speed, this.scheme);
-    this.tank.draw(this.canvas.width, this.canvas.height, this.scheme, this.gain);
+    this.tank.run(this.speed);
+    this.tank.draw(this.canvas.width, this.canvas.height, this.gain);
     this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   }

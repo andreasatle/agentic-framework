@@ -52,9 +52,12 @@
       <button id="clear">Clear</button>
     </div>
     <label>Scheme <select id="scheme">
-      <option value="compare">2nd | 8th order</option>
+      <option value="2|8">2nd | 8th order</option>
+      <option value="8|fit">8th order | fitted</option>
+      <option value="8|fit3">8th order | fitted, 3× the time step</option>
       <option value="8">8th order</option>
       <option value="2">2nd order</option>
+      <option value="fit3">Fitted, 3× the time step</option>
     </select></label>
     <label title="Grid points per wavelength of new pulses: fewer is harder for the scheme">Points per wavelength
       <input id="wavelength" type="range" min="4" max="16" step="1"> <span id="ppw"></span></label>
@@ -64,6 +67,6 @@
 <div id="labels"><span>2nd order</span><span>8th order</span></div>
 <div id="error" hidden></div>
 <script>document.getElementById("back").hidden = !location.pathname.startsWith("/static/");</script>
-<script type="module" src="wave.js?v=2026-12-07c"></script>
+<script type="module" src="wave.js?v=2026-12-08a"></script>
 </body>
 </html>
