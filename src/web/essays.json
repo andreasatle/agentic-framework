@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/rsi-requirements.html",
+  "title": "What Recursive Self-Improvement Requires: A Test for the Claim",
+  "date": "2026-12-09",
+  "summary": "A position essay: an AI is its structure and its weights, so tuning prompts, tools or training within a fixed architecture is self-improvement but not recursive; RSI needs a system that redesigns its own architecture, each version a better designer, with a trustworthy signal of improvement. Tested against Good, the Gödel machine, AlphaZero, neural architecture search, STOP, the Darwin Gödel Machine, AlphaEvolve and G-Zero, with the strongest objections; from 12 sources, every cited statement checked (80% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/learning-from-our-own-runs.html",
   "title": "Learning from Our Own Runs: How an Agent System Can Improve from Its Own History",
   "date": "2026-11-11",
