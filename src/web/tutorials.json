@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/scaling-wall.html",
+  "title": "Where the Wall Is: Scaling as a Staircase of Sigmoids",
+  "date": "2026-12-10",
+  "summary": "A position essay: every exponential is a sigmoid, so the question is not whether scaling flattens but where each curve's plateau is and whether a new method starts a new curve. Scaling laws and diminishing returns, the limits of data, compute, energy and money, model collapse, test-time compute and RL reasoning as new curves, the emergence-as-mirage objection, and tests for a claim that scaling has or has not hit a wall; from 13 sources, every cited statement checked (85% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/rsi-requirements.html",
   "title": "What Recursive Self-Improvement Requires: A Test for the Claim",
   "date": "2026-12-09",
