@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/ai-security.html",
+  "title": "Software and Web Security in the AI Era: How Attacks Work and What AI Changes",
+  "date": "2026-12-11",
+  "summary": "An overview for an AI practitioner new to security: threat models and the OWASP Top 10 with an example each, AI on the attack side (phishing, LLM-enabled malware, Big Sleep, XBOW, DARPA's AI Cyber Challenge, kept apart as demonstrated, vendor-claimed or speculative), AI on the defense side, who gains more, and LLM agents as targets (prompt injection, jailbreaks, poisoned data and packages, the OWASP Top 10 for LLM applications), ending with a checklist for agent builders; from 21 sources, every cited statement checked (80% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/abc-lean.html",
   "title": "Is abc Proved? The abc Conjecture, Mochizuki's IUT, and What Lean Can and Cannot Settle",
   "date": "2026-12-11",
