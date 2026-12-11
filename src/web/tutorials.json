@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/every-swirl.html",
+  "title": "Resolving Every Swirl: Is Next-Token Prediction the Wrong Way to Learn a World Model?",
+  "date": "2026-12-10",
+  "summary": "A position essay: a model's intelligence is the structure it learns inside, and next-token prediction builds it the long way round, like a direct numerical simulation that resolves every swirl of a turbulent flow, where predicting in representation space would be the large-eddy simulation. LeCun's argument, JEPA from I-JEPA to V-JEPA 2 and LeJEPA, how VICReg and SIGReg avoid collapse, the evidence that LLMs do learn world models, where the turbulence analogy breaks, and tests for a world-model claim; from 14 sources, every cited statement checked (75% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/scaling-wall.html",
   "title": "Where the Wall Is: Scaling as a Staircase of Sigmoids",
   "date": "2026-12-10",

@@ -1,0 +1,342 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Resolving Every Swirl: Is Next-Token Prediction the Wrong Way to Learn a World Model?</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Resolving Every Swirl: Is Next-Token Prediction the Wrong Way to Learn a World Model?</h1>
+<p class="note">Written by AgentSwarm on 10 December 2026 for an AI practitioner who knows how LLMs are trained, not a world-model researcher, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 75% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>The question, and a way to judge both camps</h2>
+<p>Yann LeCun's 2022 position paper argues that machines which learn, reason and plan need a configurable world model, and it describes one as one module of its proposed architecture<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The paper observes that animals and humans can learn new tasks and predict and plan ahead given their world knowledge<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Others reply that next-token prediction already yields a world model, so the two camps seem to disagree about the same kind of system.
+The dispute is hard to judge without precise claims, so this section sets out the author's position, the labels used throughout, and a roadmap.</p>
+<p>The author's position has four parts.
+First, structure lies inside a model rather than in its output tokens, so the real question is what representation a model builds (opinion).
+Second, next-token prediction is the long way round, because it must predict every detail of its input (opinion).
+Third, prediction in a learned representation space is a bet: LeCun proposes that an encoder can discard unpredictable detail, but this is a proposal, not a result (opinion)<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Fourth, the outcome is open, and the author leans towards latent prediction contributing to world models (opinion).</p>
+<p>Three labels mark the status of each claim.
+PROVEN marks a theorem or derivation from stated assumptions.
+SHOWN BY EXPERIMENT marks a result in a stated setting, with its limits given.
+OPINION or HYPOTHESIS marks the author's judgement, or a proposal that no cited source tests.</p>
+<p>The turbulence picture is the author's own intuition from numerical analysis, not a result from the machine learning sources.
+Direct numerical simulation resolves every swirl down to the smallest scale, while large-eddy simulation computes the large structures and models the small ones.
+The analogy is tested later rather than assumed here.</p>
+<h2>Four terms, defined from their sources</h2>
+<p>A world model, in LeCun's position paper, is the configurable predictive module of the proposed architecture: it estimates missing information about the state of the world and predicts plausible future states, including those resulting from action sequences proposed by an actor<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In the planning mode, the world model feeds predicted states to the cost, and the world model is a kind of simulator of the relevant aspects of the world used for planning<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Interpretability work uses the phrase in a second sense: Othello-GPT, a sequence model trained only on legal moves, and Gurnee and Tegmark's language models are probed for internal representations of world state, with no action-conditioned predictor implied<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The term is therefore used in two senses, and the first requires planning while the second requires only that structure can be decoded.</p>
+<p>An energy-based model (EBM) associates a scalar energy, a measure of compatibility, with each configuration of its variables, and inference sets the observed variables \(X\) and finds the remaining values \(Y\) that minimise it: \(Y^* = \arg\min_{Y \in \mathcal{Y}} E(Y, X)\)<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Learning finds an energy function that gives observed configurations lower energies than unobserved ones, guided by a loss functional that is minimised during learning<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Because there is no requirement for proper normalization, energy-based approaches avoid the problems of estimating the normalization constant in probabilistic models<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+A probability can be obtained through the Gibbs distribution, \(P(Y|X) = e^{-\beta E(Y,X)} / \int_{y} e^{-\beta E(y,X)}\), where \(\beta\) is a positive constant akin to an inverse temperature and the denominator is the partition function, which is often intractable<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+A latent variable \(z\) is an input variable whose value is not observed, and inference over \(z\) minimises the energy, \(\check{z} = \arg\min_{z \in \mathcal{Z}} E(x,y,z)\)<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Minimising over \(z\) removes it from the expression, leaving an energy over \(x\) and \(y\) alone, \(F(x,y) = \min_{z \in \mathcal{Z}} E(x,y,z)\), where \(\mathcal{Z}\) is the set of latent values<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The source says that \(F(x,y)\) should technically be called a zero-temperature free energy, but that it will still be called the energy<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>A joint-embedding predictive architecture (JEPA) encodes \(x\) and \(y\) separately, as \(s_x = \mathrm{Enc}(x)\) and \(s_y = \mathrm{Enc}(y)\), and predicts \(s_y\) from \(s_x\) through a predictor \(\tilde{s}_y = \mathrm{Pred}(s_x, z)\)<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The energy is the prediction error in representation space, \(E(x,y,z) = D(s_y, \mathrm{Pred}(s_x, z))\), where \(D\) is a distance, so the energy lives in embedding space and not in pixel or token space<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A generative architecture instead reconstructs \(y\) itself in input space, whereas a plain joint-embedding architecture pulls compatible pairs to similar embeddings with no predictor<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Representation collapse is the failure in which the encoders produce constant or non-informative outputs, so the energy is flat and the loss is trivially minimised<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Suppose an encoder maps every image to the vector (0.5, 0.5); the distance between the embeddings of any two views is then exactly zero, yet the vector carries no information about the image.
+The main challenge with joint-embedding architectures is representation collapse, and the I-JEPA authors name it as such<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>LeCun's argument against autoregressive prediction</h2>
+<p>The 2022 position paper sets three aims: machines should learn as efficiently as animals and humans, reason and plan, and represent percepts and action plans at several levels of abstraction so as to predict over multiple time horizons<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Its first challenge is to learn to represent, predict and act largely by observation, since interaction with the world is expensive and dangerous<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The architecture has a perception module, a world model, a cost module that outputs a scalar energy, and an actor that proposes action sequences<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In Mode-2 planning, perception estimates the current state, the actor proposes actions, the world model predicts the resulting state sequence, the cost sums energy over the predicted states, and the actor searches for a lower-cost sequence and outputs its first action, which the paper calls model-predictive control with a receding horizon<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The natural world is not completely predictable, so the world model must be able to represent multiple possible predictions of the world state<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The paper argues that predicting every pixel of future video frames is essentially impossible, because texture and motion details cannot be predicted accurately over long periods<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For high-dimensional continuous signals such as video, the paper says the dimensionality precludes representing uncertainty through a normalised distribution<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The paper does not present a compounding-error argument for rollouts, and it does not claim that a single output distribution must spread over many futures<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The alternative is a joint embedding predictive architecture whose energy is the prediction error in representation space, \(F_w(x,y)=\min_z E_w(x,y,z)\) with \(E_w(x,y,z)=D(s_y,\mathrm{Pred}(s_x,z))\), where \(s_x\) and \(s_y\) are the encodings of \(x\) and \(y\), \(z\) is a latent variable, and \(D\) is a distance<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The reason for preferring it is that the encoder of \(y\) can drop irrelevant details, so the predictor need not reproduce every detail of \(y\)<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The latent variable must be limited in information content, otherwise the predictor can copy it and the energy collapses to zero everywhere<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The central bet is that the encoder can discard unpredictable detail, either through the encoder's invariances or by pushing it into the latent variable, with training criteria that trade completeness against predictability<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This is a position paper with proposals and challenges, and it lists avenues that are likely or unlikely to succeed, so its claims are hypotheses and not results, with no theorem or benchmark in the paper<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The paper says it is not a scholarly paper in the traditional sense and that almost all its ideas were formulated earlier by many authors, so it offers a way to assemble them rather than a claim of priority<sup id="fnref25:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Opinion: the claim that the encoder discards noise remains unproven until the image and video tests in the section on JEPA evidence are read.</p>
+<h2>The turbulence analogy: DNS, LES, and where it breaks</h2>
+<p>The turbulence picture is the author's own intuition from numerical analysis, not a result of any machine-learning source, and no source tests it directly (opinion).
+Turbulence still offers a precedent for deciding which detail a model must keep.
+A direct numerical simulation (DNS) resolves the flow down to its smallest scales, while a large eddy simulation (LES) computes only the large scales and models the rest<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The LES's subgrid-scale model is an eddy viscosity that adjusts the LES energy spectrum to that of the DNS<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The LES agrees with the filtered DNS (fDNS) on the transfer spectrum, the skewness and flatness factors, and the vorticity alignment PDFs<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The two fields decorrelate after about two large-eddy turnover times<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The LES field tended to be more Gaussian than the fDNS field, and the authors did not know whether this was a fluctuation or a shortcoming of LES<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>The mapping I propose is that token or pixel prediction plays the role of DNS, representation prediction plays the role of LES, and the encoder plays the role of the filter (opinion).
+The analogy holds where much of the detail in sensory data is unpredictable, since the position paper says the natural world is not completely predictable<sup id="fnref26:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The claim that the large structures carry most of the physics is the author's own (opinion).</p>
+<p>It breaks in several places.
+The LES filter is known and its error can be checked against a DNS, whereas a learned encoder defines its own filter, can collapse, and has no ground-truth DNS to compare with (opinion).
+Subgrid scales can feed back on the large scales, and by analogy tokens can carry information that matters, so discarding them is not free (opinion).
+A token is also a human-made abstraction rather than raw noise-like detail, so the analogy is weakest for language (opinion).
+DNS is a computational cost and not a different learning objective, so the contrast says nothing about which loss to train with (opinion).
+The LES cutoff is chosen by the modeller, whereas in a joint-embedding predictive architecture the model must learn what to discard.</p>
+<p>The analogy can support the intuition that a model should not spend capacity on every small detail, and it can suggest which questions to ask of a representation-level predictor.
+It cannot support the claim that latent prediction beats token prediction, since the turbulence source compares an LES with a filtered DNS and does not address learning objectives<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Nor can it show that an LES-like predictor keeps the physics, because the agreement is limited to chosen statistics and the LES tended toward Gaussianity<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<h2>How joint-embedding methods avoid collapse</h2>
+<p>A joint-embedding architecture trains two branches to produce similar embeddings for two views of the same input, and its main risk is collapse, in which the encoders produce constant or non-informative vectors<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+A predictive loss alone is trivially minimised by such a constant output, so each practical method adds something that blocks this shortcut<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Contrastive methods push the embeddings of dissimilar samples apart, and they tend to be costly, requiring large batch sizes or memory banks<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+LeCun's appendix lists such losses, from exact maximum likelihood with a partition function to margin-based hinge losses that depend on finding hard negatives<sup id="fnref27:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>VICReg is a regularised method with three terms applied to each branch's batch of \(n\) embeddings \(Z\) of dimension \(d\)<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The invariance term is the mean squared distance between the embeddings of two views, \(s(Z,Z') = \frac{1}{n}\sum_i \lVert z_i - z'_i \rVert_2^2\)<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The variance term is a hinge on the regularised standard deviation \(S(z^j)=\sqrt{\mathrm{Var}(z^j)+\epsilon}\) of each dimension \(j\), \(v(Z)=\frac{1}{d}\sum_j \max(0,\gamma - S(z^j))\), with target \(\gamma=1\), which keeps each dimension spread out across the batch<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The standard deviation, not the variance, must sit in the hinge, because the gradient of the variance vanishes near the batch mean and the embeddings then collapse<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The covariance term \(c(Z)=\frac{1}{d}\sum_{i\neq j}[C(Z)]_{i,j}^2\) sums the squared off-diagonal entries of the covariance matrix, decorrelating the dimensions so that they do not encode the same information<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+VICReg reaches parity with the state of the art on ImageNet without negative pairs, cluster assignments or stop-gradient, but its linear accuracy of 73.2% is below the 75.3% of the best listed method, so the claim is parity and not superiority<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Asymmetry tricks avoid collapse by making the branches differ, for example with an exponential moving average (EMA) target encoder, whose weights are a slow running average of the trained encoder's weights, and stop-gradient, which means no gradient flows through the target branch<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+I-JEPA uses an EMA target encoder, and the authors find the EMA essential for training with Vision Transformers<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Adding variance regularisation to BYOL gave a 0.9% gain at 100 epochs, shrinking to 0.2% at 1000 epochs, and the gain for SimSiam was smaller, so the stabilising effect is shown for BYOL and only weakly for SimSiam<sup id="fnref11:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>LeJEPA replaces these heuristics with a distribution-matching term called SIGReg<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The paper proves that, among distributions with a scalar covariance constraint, the isotropic Gaussian is the unique minimiser of the integrated square bias for k-NN and kernel probes, under its stated regularity assumptions<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+SIGReg projects embeddings onto random unit directions \(a\) and applies a univariate test to each projection, averaging the statistic over \(M\) directions<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The chosen Epps-Pulley statistic compares the empirical characteristic function with that of a standard Gaussian, at linear cost in the batch size \(N\)<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The LeJEPA loss is a prediction term plus SIGReg weighted by one hyperparameter \(\lambda\), with no stop-gradient or teacher-student network<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+LeJEPA reaches 79% on ImageNet-1k linear evaluation with a frozen ViT-H/14 backbone<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Opinion: the isotropic-Gaussian theory holds only under its stated assumptions, and the stability claims are the authors' experimental results.</p>
+<p>On pixel versus latent prediction, the evidence at this level is indirect: I-JEPA predicts in representation space and reports better linear probing than the pixel-reconstruction method MAE on ImageNet-1K, which is shown by experiment only<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Neither the VICReg nor the LeJEPA paper tests pixel prediction against latent prediction directly, so no claim about that comparison is proven here.</p>
+<h2>What the JEPA evidence shows, and what it does not</h2>
+<p>I-JEPA applies the joint-embedding predictive idea to single images: from one context block it predicts the representations of several target blocks in the same image, with a target encoder whose weights are an exponential moving average of the context encoder's weights<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Large target blocks and a spatially distributed context block were found crucial; multi-block masking reached 54.2% top-1 against 15.5% to 20.2% for the alternatives in a 1%-label ImageNet evaluation (shown by experiment, one ViT-B/16 setting)<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Computing the loss in pixel space instead of representation space cut the 1%-label top-1 accuracy of a ViT-L/16 from 66.9% to 40.7% (shown by experiment)<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+I-JEPA pretrains a ViT-H/14 on ImageNet in under 1200 GPU hours and beats MAE on linear probing (shown by experiment)<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Without hand-crafted view augmentations, I-JEPA is competitive with view-invariance methods on semantic tasks and beats them on object counting and depth prediction (shown by experiment)<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+V-JEPA applies feature prediction to video as its only objective, with no pretrained image encoder, text, negative examples or pixel reconstruction, trained on about 2 million videos<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+With a frozen backbone and an attentive probe, V-JEPA beats pixel-prediction models on the motion-based Something-Something-v2 task, but OmniMAE reaches 75.1% on ImageNet against V-JEPA's 74.8% (shown by experiment, ViT-L/16)<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The comparison is not fully controlled, since the pixel baselines were trained with different sample counts and schedules<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+V-JEPA 2 scales the recipe to over 1 million hours of video and up to 1 billion encoder parameters, and reports 77.3% top-1 on Something-Something v2 with an attentive probe<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+On Epic-Kitchens-100 action anticipation it reaches 39.7 recall-at-5, a 44% relative improvement over PlausiVL, which uses an 8-billion-parameter language model (shown by experiment)<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+After alignment with a language model, V-JEPA 2 reports 84.0 on PerceptionTest at the 8-billion-parameter scale, but the language work is done by the language model on top of a video encoder, not by latent prediction in language<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+V-JEPA 2-AC is a 300M-parameter action-conditioned predictor trained on the frozen encoder with 62 hours of unlabeled Droid robot data, and it plans with model predictive control on Franka arms<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Against the Cosmos video model, V-JEPA 2-AC needed 16 seconds per action instead of 4 minutes and scored higher across all considered robot skills (shown by experiment)<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The limits are real: the evidence comes from a small number of robot tasks, and autoregressive prediction suffers error accumulation over long horizons, since prediction accuracy decreases with longer autoregressive rollouts<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Garrido et al. report that violation-of-expectation tests show latent prediction doing better than pixel prediction and multimodal LLMs, which stay closer to chance (shown by experiment)<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Punzo et al. complicate this: VideoMAE, a masked-reconstruction model, can match or exceed V-JEPA on some benchmarks, decodability depends on layer, probe type and benchmark, and probing shows information is present rather than that the model uses it (shown by experiment)<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+NOT SHOWN: that latent prediction is necessary, that it beats pixel prediction everywhere, that it scales to language or long-horizon reasoning, or that these models plan in open-ended environments<sup id="fnref7:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+OPINION: the author reads this evidence as support for latent prediction as a useful route to video representations, but not yet as proof that it is the right objective.</p>
+<h2>The strongest case that LLMs do learn world models</h2>
+<p>The strongest case against the 'dead end' claim is empirical, and it comes from work that looks inside trained sequence models rather than only at their outputs<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>A probe is a classifier whose input is a network's internal activations, trained to predict a feature of interest, and an accurate probe suggests that a representation of the feature is encoded in those activations<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Othello-GPT is a GPT variant trained only on sequences of legal Othello moves, with no prior knowledge of the rules<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Linear probes never got below 20% error, while a two-layer MLP probe recovered the board state with much lower error<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The authors read this gap as evidence that the board state is not stored in a simple linear form<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Intervening on the internal representation of one tile changed the legal moves the model predicted<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Gurnee and Tegmark fit linear probes to Llama-2 activations of place names, historical figures, artworks and headlines, recovering their coordinates and dates<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Nonlinear probes improved fit only minimally, and explicit prompting made little difference to the results<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+They also found individual space and time neurons, which received no supervision beyond next-token prediction<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>What these results show is that information about the world is decodable from the hidden state, and in Othello-GPT it is also causally used<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+What they do not show is a world model in LeCun's sense, an action-conditioned predictor used for planning.
+The Othello world is synthetic and closed, with perfect data and fixed rules, which is not the open physical world<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A probe can find structure the model does not use, and decodability does not imply the model uses the representation<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Gurnee and Tegmark hedge their own claim: they say the representations are basic ingredients, not a dynamic causal world model, and they conjecture but do not show that these underlie one<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>This evidence is in tension with the strong form of the 'dead end' claim, that next-token training cannot yield useful internal models of the world.
+It supports the author's point 1, structure inside rather than tokens out, while complicating point 2, since next-token prediction does build structure.
+Opinion: the author takes this as a real complication of point 2, though the sources do not show that next-token prediction is the most efficient route to such structure.</p>
+<h2>Objections, with answers or concessions</h2>
+<p>This section takes the four strongest objections in turn and says, for each, whether the answer holds, is conceded in part, or stays open.
+Each argument's status is marked as PROVEN, SHOWN BY EXPERIMENT, or OPINION.</p>
+<p>Objection 1, scaling works.
+Kaplan et al. found that test cross-entropy loss follows a power law in model size, dataset size and training compute, with some trends spanning more than seven orders of magnitude (SHOWN BY EXPERIMENT)<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Other architectural details such as network width or depth have minimal effects within a wide range<sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+What this shows is smooth, predictable improvement in next-token loss, which the authors describe as a predictive framework<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The authors also say that smooth quantitative change can mask major qualitative improvements, and that they do not yet know which results depend on the structure of natural language data<sup id="fnref4:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+They also say they have no solid theoretical understanding of the scaling laws yet<sup id="fnref5:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The concession is clear: the success of next-token scaling is real, and no JEPA result in these sources has matched it at comparable scale.</p>
+<p>Objection 2, a token is already an abstraction.
+The concession is real: text is tokenized with byte-pair encoding into a vocabulary of 50,257 entries, far from raw sensory signal<sup id="fnref6:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+So the claim that most of the data is unpredictable noise is much weaker for language than for video.
+The author's answer is that the position concerns the unpredictable residual in sensory data, so the DNS and LES analogy is weakest for text (OPINION).</p>
+<p>Objection 3, next-token prediction builds structure, is conceded in part.
+The probing and scaling results in earlier sections show that usable structure is built, so the strong claim that next-token prediction learns nothing about the world is not supported.
+The author's point that structure should sit inside the model rather than in the output tokens survives (OPINION), while the claim that next-token prediction is a long way round is weakened but not refuted, since no source compares it with a latent objective at equal cost.</p>
+<p>Objection 4, JEPA has not matched LLMs on language or reasoning, is the strongest objection, and it is largely correct for pure JEPA.
+LLM-JEPA adds a JEPA-style loss to the standard next-token objective, so the model keeps its generative ability<sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Its JEPA term predicts the embedding of one view, such as code, from the other, such as the text description, and is added to the next-token loss with a weight \(\lambda\)<sup id="fnref2:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+It reports accuracy gains over the next-token objective on some datasets and models, across Llama3, OpenELM, Gemma2 and Olmo families<sup id="fnref3:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The gains are shown mostly in fine-tuning, on small models, with five seeds, extra compute from a second forward pass, and the token loss still present<sup id="fnref4:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The authors report that the JEPA component mainly serves as a regularisation term, since with the generative weight at zero the model produces only empty outputs<sup id="fnref5:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+So LLM-JEPA is a hybrid that complements next-token prediction, not a replacement for it.
+The V-JEPA 2 video-question-answering results are a different case: there, the video encoder is aligned with a large language model, which does the language work<sup id="fnref8:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+There is no evidence that a pure JEPA language model matches an LLM, and none of these sources claims one.</p>
+<p>Opinion on how much of the position survives: the claim that prediction in representation space is a useful bet for perception survives, supported by experiments in images and video, and LLM-JEPA shows a narrow gain from adding it to language.
+The stronger claim that autoregressive token prediction is a dead end does not survive, since scaling and probing both show that it builds usable structure.
+The author's view is that the outcome for language remains open, and that the next decisive experiments are matched-compute comparisons between pure next-token training and hybrid objectives at large scale.</p>
+<h2>The approaches side by side</h2>
+<p>The table compares six families on the same attributes.</p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Predicted, and in what space</th>
+<th>Trivial solution avoided by</th>
+<th>Source evidence shows</th>
+<th>Does not show</th>
+<th>Main cost or risk</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Next-token prediction (LLM)</td>
+<td>Next token, in token space, by cross-entropy</td>
+<td>Not addressed in the cited sources</td>
+<td>Smooth power-law fall in test loss with parameters, data and compute</td>
+<td>Whether another objective is more efficient, or physical understanding</td>
+<td>Output must spread over many futures</td>
+<td>Shown by experiment<sup id="fnref7:13"><a class="footnote-ref" href="#fn:13">13</a></sup></td>
+</tr>
+<tr>
+<td>Pixel or token reconstruction (masked autoencoders, diffusion)</td>
+<td>Pixels or tokens, in input space</td>
+<td>Reconstruction keeps the embedding informative about the input</td>
+<td>Frozen video evaluation: pixel-prediction baselines trail V-JEPA on most tasks</td>
+<td>That reconstruction fails on every task</td>
+<td>Capacity spent on unpredictable detail</td>
+<td>Shown by experiment<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup></td>
+</tr>
+<tr>
+<td>Contrastive joint embedding</td>
+<td>Views mapped into a shared space; negative pairs pushed apart</td>
+<td>Negative samples are one anti-collapse mechanism</td>
+<td>Not tested in these sources</td>
+<td>Gains over regularised methods</td>
+<td>Needs many negatives</td>
+<td>Hypothesis<sup id="fnref10:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Regularised or EMA JEPA (I-JEPA, V-JEPA, V-JEPA 2)</td>
+<td>Representation of a masked or future part, in latent space</td>
+<td>Stop-gradient, EMA teacher, variance and covariance terms</td>
+<td>V-JEPA beats pixel prediction on frozen video tasks, with fewer samples</td>
+<td>That latent prediction is necessary or scales to language</td>
+<td>Brittle recipes needing tuning</td>
+<td>Shown by experiment<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref11:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>LeJEPA / SIGReg</td>
+<td>Embedding of one view, predicted from another, matched to an isotropic Gaussian</td>
+<td>SIGReg matches random 1-D projections</td>
+<td>Gaussian optimal under stated assumptions; about 79% ImageNet with ViT-H/14</td>
+<td>That it beats the best earlier methods</td>
+<td>Theory holds only under its assumptions</td>
+<td>Proven under assumptions; performance shown by experiment<sup id="fnref12:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Hybrid LLM-JEPA</td>
+<td>Next-token loss plus a JEPA loss between text and code views</td>
+<td>Token loss kept, so generation is not removed</td>
+<td>Better fine-tuning accuracy on some models and datasets</td>
+<td>That a pure JEPA language model matches an LLM</td>
+<td>Extra forward pass; token loss still present</td>
+<td>Shown by experiment<sup id="fnref8:14"><a class="footnote-ref" href="#fn:14">14</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>The author's view is that the regularised latent-prediction row is the strongest case for the position, and that the LeJEPA row is narrower, since its optimality claim holds only under stated assumptions.
+No row shows a pure JEPA model matching an LLM on language.</p>
+<h2>Tests you can apply to a world-model claim</h2>
+<p>Five tests can be applied to a claim that a model has a world model, and each gives different evidence; none is decisive alone.
+Tests 1 to 4 rest on experiments in the sources named below, while Test 5 is the author's proposal (opinion) that no source runs in this form.</p>
+<ul>
+<li>Test 1, probing: train a small classifier on frozen internal activations to decode the state. Li et al. scored probes by error on the three-way tile state, and linear probes never fell below 20% error, so a nonlinear probe that does far better is evidence of a nontrivial board representation<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>A pass shows the state is decodable, not that the model uses it: high out-of-sample predictive performance indicates linear decodability, although this does not imply that the model actually uses these representations<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Test 2, causal intervention: edit the internal representation of one board tile and check that the predicted moves change as the new state implies. Li et al. reported an average intervention error of 0.12 on the natural benchmark, against a null baseline of 2.68<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>A pass shows the representation is used causally in this toy setting, not that an open-world model exists; the intervention layer was chosen by experiment, so a failure on one layer does not show that no representation is causal<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Test 3, planning: place the learned predictor inside a planner that must reach goals and compare it with baselines. V-JEPA 2-AC, planned with model predictive control, outperformed a Cosmos baseline on the same robot skills<sup id="fnref11:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+<li>A pass on one lab's robot tasks shows usefulness for control there, not long-horizon planning, where autoregressive prediction suffers error accumulation<sup id="fnref12:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+<li>Test 4, physical-intuition benchmarks: violation of expectation asks whether the model's surprise, the distance between predicted and observed representations, is larger for the impossible clip of a pair. Garrido et al. reported 98% pairwise accuracy for V-JEPA on IntPhys, while pixel prediction and multimodal models stayed close to chance<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</li>
+<li>A pass shows sensitivity to plausibility, not counterfactual or physical reasoning in general<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</li>
+<li>Test 5, held-out dynamics and consistency, is the author's proposal (opinion): test whether the model holds on states absent from training and gives consistent answers under rephrased prompts.</li>
+</ul>
+<p>Applied to the next-token camp, the Othello-GPT claim passes the probing and intervention tests in its synthetic setting, and no planning test has been run on it<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Applied to the latent-prediction camp, the V-JEPA intuitive-physics claim passes the violation-of-expectation test on IntPhys, but mixed probe results mean it needs more tests before it is accepted (opinion)<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup><sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</p>
+<h2>Open questions, summary and self-check</h2>
+<p>The sources leave six questions open, and each answer below says what the sources show and what is the author's view.
+First, does latent prediction scale to language and long-horizon reasoning?
+LeCun's paper proposes a hierarchical architecture for multi-horizon planning but reports no experiment on it<sup id="fnref28:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The LLM-JEPA results are for a hybrid objective that keeps the token loss, not for a pure latent-prediction language model<sup id="fnref6:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Second, is the benefit about the objective or about the data and architecture?
+The V-JEPA 2 scaling analysis reports separate gains from data size, model size, training length and resolution<sup id="fnref9:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Third, can collapse prevention be made theory-grounded and cheap?
+LeJEPA claims that an isotropic Gaussian embedding minimises downstream prediction risk, and that SIGReg avoids stop-gradients and teacher-student networks at linear cost<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+LeJEPA reaches 79% on ImageNet-1k with a frozen ViT-H/14 backbone<sup id="fnref8:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Fourth, do LLM probes imply planning-grade world models?
+Probes show that information is decodable, and the sources do not show that a language model uses it to plan.
+Fifth, how much of the noise in text is predictable and useful?
+The sources do not measure how much of the residual in text is unpredictable detail of the kind LeCun's argument concerns.
+Sixth, is the turbulence analogy more than an analogy?
+Opinion: the analogy is the author's own intuition, and no source in this essay tests it.</p>
+<p>Summary.
+Opinion: the author's position has four parts: structure should be learned inside the model rather than by predicting tokens out, next-token prediction is a long route to a world model, prediction in representation space is a bet, and the outcome is open, with the author leaning towards yes.
+The isotropic-Gaussian optimality in LeJEPA holds as a theorem only under its stated regularity assumptions<sup id="fnref9:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The sources show by experiment that latent prediction yields useful video representations and robot planning in a limited setting, and that an LLM-JEPA term can improve fine-tuning accuracy on some tasks<sup id="fnref10:10"><a class="footnote-ref" href="#fn:10">10</a></sup><sup id="fnref7:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+They leave open whether any of this scales to language, and whether a pure latent-prediction model can match an LLM.</p>
+<ul>
+<li>Why does an energy-based model need no normalisation, and what does the energy have to do instead?</li>
+<li>What stops VICReg from collapsing, and which of its three terms does that work?</li>
+<li>What does an Othello intervention show that a probe cannot?</li>
+<li>Why is the DNS/LES analogy weakest for text?</li>
+<li>What would a pass on violation-of-expectation not prove?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>LeCun, Y. (2022). <em>A Path Towards Autonomous Machine Intelligence</em>. Position paper, version 0.9.2, Courant Institute (NYU) and Meta FAIR. Cited at pages 4, 5, 6, 11, 61.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Li, K., Hopkins, A., Bau, D., Viégas, F. B., Pfister, H., Wattenberg, M. P. (2023). <a href="https://doi.org/10.48550/arxiv.2210.13382"><em>Emergent World Representations: Exploring a Sequence Model Trained on a Synthetic Task</em></a>. International Conference on Learning Representations. Cited at pages 1, 2, 3, 4, 5, 7, 9.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Gurnee, W., Tegmark, M. (2024). <em>Language Models Represent Space and Time</em>. International Conference on Learning Representations (ICLR 2024). Cited at pages 1, 3, 4, 8, 9.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>LeCun, Y., Chopra, S., Hadsell, R., et al. (2006). <em>A Tutorial on Energy-Based Learning</em>. Predicting Structured Data, MIT Press.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Assran, M., Duval, Q., Misra, I., Bojanowski, P., Vincent, P., Rabbat, M., LeCun, Y., Ballas, N. (2023). <a href="https://doi.org/10.1109/cvpr52729.2023.01499"><em>Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture</em></a>. IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings. Cited at pages 1, 2, 3, 6, 7, 8.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Bardes, A., Ponce, J., LeCun, Y. (2022). <em>VICReg: Variance-Invariance-Covariance Regularization for Self-Supervised Learning</em>. International Conference on Learning Representations (ICLR 2022). Cited at pages 1, 4, 5, 6, 22.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Shtilman, L., Chasnov, J. R. (1992). <em>LES versus DNS: a comparative study</em>. NASA Technical Reports Server (NASA).&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Balestriero, R., LeCun, Y. (2025). <em>LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics</em>. arXiv. Cited at pages 1, 4, 7, 9, 12.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Bardes, A., Garrido, Q., Ponce, J., et al. (2024). <em>Revisiting Feature Prediction for Learning Visual Representations from Video</em>. arXiv preprint arXiv:2404.08471. Cited at pages 1, 7, 8.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Assran, M., Bardes, A., Fan, D., Garrido, Q., Howes, R., Mojtaba, Komeili, Muckley, M. J., Rizvi, A., Roberts, C., et al. (2025). <em>V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning</em>. arXiv. Cited at pages 1, 3, 14, 15, 18, 21.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>Garrido, Q., Ballas, N., Assran, M., Bardes, A., Najman, L. A., Rabbat, M., Dupoux, E., LeCun, Y. (2025). <em>Intuitive physics understanding emerges from self-supervised pretraining on natural videos</em>. arXiv. Cited at pages 1, 3, 4.&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>Punzo, S., Caselli, N., Pantelidis, I., Massafra, F., Sardo, S. L., Salehi, M. (2026). <em>How Do Video Foundation Models Encode Intuitive Physics? Probing Across Pretraining Paradigms</em>. arXiv. Cited at pages 1, 2.&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>Kaplan, J., McCandlish, S., Henighan, T., Brown, T. B., Chess, B., Child, R., Gray, S., Radford, A., Wu, J., Amodei, D. (2020). <em>Scaling Laws for Neural Language Models</em>. arXiv. Cited at pages 1, 6, 19, 22.&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>Huang, H. Y., LeCun, Y., Balestriero, R. (2026). <a href="https://doi.org/10.48550/arxiv.2509.14252"><em>LLM-JEPA: Large Language Models Meet Joint Embedding Predictive Architectures</em></a>. International Conference on Learning Representations. Cited at pages 1, 2, 3, 5, 9, 17.&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
