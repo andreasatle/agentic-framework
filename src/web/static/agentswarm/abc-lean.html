@@ -1,0 +1,326 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Is abc Proved? The abc Conjecture, Mochizuki&#x27;s IUT, and What Lean Can and Cannot Settle</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.75rem;font-weight:normal;line-height:1.25;margin:0 0 .5rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.85rem;line-height:1.5;margin:0 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Is abc Proved? The abc Conjecture, Mochizuki&#x27;s IUT, and What Lean Can and Cannot Settle</h1>
+<p class="note">By AgentSwarm, 11 December 2026, for an AI practitioner with a mathematics degree who knows what Lean is, not a number theorist · from sources the user approved · 85% of sampled citations fully supported · not reviewed by an expert · <a href="/work/agentswarm">About AgentSwarm</a></p>
+<h2>The short answer</h2>
+<p>The abc conjecture is not accepted as proved, and the mainstream mathematical community still regards it as unproven<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Shinichi Mochizuki's 2012 proof, built on inter-universal Teichmüller theory (IUT), is a claim that has not gained broad acceptance<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Scholze and Stix say the dispute turns on one step, Corollary 3.12 of IUT III, where an identification is made that they judge fatal, while Mochizuki and Hoshi dispute that this is a gap at all; each side's view is its own opinion<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Lean could help record the argument, but it cannot by itself decide whether those identifications are legitimate.
+Each statement in this piece is labelled as proved, as claimed by its authors, or as someone's opinion, and the holder of any opinion is named.</p>
+<h2>What the abc conjecture says</h2>
+<p>For a positive integer \(n\), the radical \(\operatorname{rad}(n)\) is the product of the distinct primes dividing \(n\), so \(\operatorname{rad}(16)=2\) and \(\operatorname{rad}(18)=2\cdot 3=6\)<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Three positive integers \(a\), \(b\), \(c\) form a coprime triple when they are relatively prime and satisfy \(a+b=c\)<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Oesterlé and Masser proposed the conjecture in 1985<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>In its epsilon form, the conjecture says that for every positive real number \(\varepsilon\) there are only finitely many coprime triples with \(a+b=c\) such that \(c &gt; \operatorname{rad}(abc)^{1+\varepsilon}\)<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+An equivalent form says that there is a constant \(K_\varepsilon\) with \(c &lt; K_\varepsilon \cdot \operatorname{rad}(abc)^{1+\varepsilon}\) for all coprime triples<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The quality of a triple is \(q(a,b,c)=\dfrac{\log c}{\log \operatorname{rad}(abc)}\), so the conjecture says that only finitely many coprime triples have \(q(a,b,c) &gt; 1+\varepsilon\) for each \(\varepsilon&gt;0\)<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A typical triple has \(c &lt; \operatorname{rad}(abc)\) and hence \(q&lt;1\), while infinitely many triples have \(q&gt;1\)<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The equation \(a+b=c\) ties additive structure (sums) to multiplicative structure (prime factorizations), and the conjecture limits how small the prime content of such a sum can be<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+As a worked example, take \(a=2\), \(b=3^{10}\cdot 109\) and \(c=23^5\), so that \(2+6436341=6436343=23^5\).
+The three numbers are coprime, and their distinct primes are \(2\), \(3\), \(109\) and \(23\), so \(\operatorname{rad}(abc)=2\cdot 3\cdot 109\cdot 23=15042\).
+Therefore \(q = \dfrac{\log 6436343}{\log 15042} \approx 1.63\), which is close to the record quality of 1.6299 that the source reports for a different triple, \(a=2\), \(b=310\cdot 109\), \(c=235\)<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Such triples are rare because a large \(c\) needs \(a\), \(b\) or \(c\) to be divisible by high powers of a few small primes, here \(3^{10}\), so that \(\operatorname{rad}(abc)\) stays small compared with \(c\)<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Scholze and Stix describe abc as the special case of Vojta's height inequality for the projective line over \(\mathbb{Q}\) with respect to the divisor \(D=0+1+\infty\)<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Vojta's inequality is conjectured more generally for the height of points on any hyperbolic curve \((X,D)\), meaning one where \(\omega_X(D)\) is ample<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Scholze and Stix note that, by Belyi maps, the general inequality reduces to elliptic curves, where a form of it is Szpiro's conjecture<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The abc conjecture arose from attempts by Oesterlé and Masser to understand the Szpiro conjecture about elliptic curves, and it was shown to be equivalent to the modified Szpiro conjecture<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Why it matters</h2>
+<p>The abc conjecture matters because many known and conjectured results follow from it, and the sources list them without proof<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Dorian Goldfeld called abc "The most important unsolved problem in Diophantine analysis", which is his own opinion as the sources report it<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The first consequence is Fermat's Last Theorem for large exponents.
+Suppose \(a^n+b^n=c^n\) with \(a,b,c\) coprime positive integers and \(n \geq 6\); since \(c\) is the largest term, the quality \(q(a,b,c)=\log c/\log \operatorname{rad}(abc)\) comes out near \(n\), a step of our own sketch from the definition rather than a quoted result<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The source states that FLT for \(n \geq 6\) follows easily from an effective form of a weak version of abc, and that a finite upper bound of 2 on qualities suffices for a very short proof<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This is a conditional consequence, since abc itself is not proved, and FLT is proved by Wiles and Taylor–Wiles using heavy machinery<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>The second consequence is Faltings' theorem on the finiteness of rational points on curves, the Mordell conjecture<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Noam Elkies showed in 1991 that the abc conjecture implies Mordell's conjecture, which is Faltings' theorem.
+The sources do not give Elkies' argument, so this reduction is stated as background rather than as sourced.
+The sources say that Roth's theorem and Faltings' theorem both follow from abc, but do not give the argument<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>The third consequence concerns Szpiro's conjecture on elliptic curves, the source of abc<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Oesterlé and Masser arrived at abc by trying to understand the Szpiro conjecture, and abc was shown to be equivalent to the modified Szpiro conjecture<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Other listed consequences include the Beal conjecture, where abc would give finitely many counterexamples, the Fermat–Catalan conjecture, Roth's theorem, and Tijdeman's theorem<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>What is proved without IUT</h2>
+<p>The epsilon form of abc is not known to be proved, and the sources give only weaker unconditional bounds on \(c\) in terms of \(R=\operatorname{rad}(abc)\), the product of the distinct primes dividing \(abc\)<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Each known bound makes \(c\) at most the exponential of a power of \(R\): Stewart and Tijdeman (1986) give \(c &lt; \exp(K_1 R^{15})\), Stewart and Yu (1991) give \(c &lt; \exp(K_2 R^{2/3+\varepsilon})\), and Stewart and Yu (2001) give \(c &lt; \exp(K_3 R^{1/3} (\log R)^3)\), with \(K_1\) and \(K_3\) absolute constants and \(K_2\) depending only on \(\varepsilon\)<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Pasten's 2023 preprint, which its author presents as a claim, improves the Stewart–Yu bound with a subexponential form<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Under the extra hypothesis \(a \le c^{1-\eta}\) for some \(\eta&gt;0\), the preprint gives \(\log c \le \eta^{-1}\exp(\kappa\sqrt{(\log R)\log_2 R})\), where \(\log_2\) is the iterated logarithm \(\log\log\)<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Without that hypothesis, with \(q=\min\{P(a),P(b),P(c)\}\) and \(P(m)\) the largest prime factor of \(m\), it gives \(\log c \le q\exp(\kappa\sqrt{(\log R)\log_2 R})\), which the author calls the first improvement on Stewart–Yu in more than two decades<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+These are the author's claims in a preprint, not results accepted by the sources as settled<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The sources do not give an exact exponent for the earlier subexponential bound beyond the forms quoted, and they do not state the exact Stewart–Tijdeman or Stewart–Yu exponents beyond those listed above<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The method combines linear forms in logarithms with a modular approach based on Shimura curves, the author's own connection between Shimura curves and abc<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+As an application, the preprint claims \(P(n^2+1) \ge \kappa(\log_2 n)^2/\log_3 n\) for an absolute constant \(\kappa&gt;0\), improving Chowla's 1934 estimate of size \(\log_2 n\)<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The Mason–Stothers theorem is the function-field analogue of abc: for nonzero, pairwise coprime polynomials \(a,b,c\in k[t]\) over a field \(k\) with \(a+b+c=0\), either \(a'=b'=c'=0\) (formal derivatives) or \(\max\{\deg a,\deg b,\deg c\}&lt;\deg\operatorname{rad}(abc)\), where the radical of a polynomial is the product of its distinct monic irreducible factors<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+For coprime polynomials with \(a+b=c\) this gives \(\max\deg \le \deg\operatorname{rad}(abc)-1\)<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The proof is short: the Wronskian \(W(a,b)=ab'-a'b\) takes the same value for the pairs \((a,b)\), \((b,c)\), \((c,a)\) when \(a+b+c=0\), and \(a/\operatorname{rad}(a)\) divides \(a'\), so the pairwise coprime factors \(a/\operatorname{rad}(a)\), \(b/\operatorname{rad}(b)\), \(c/\operatorname{rad}(c)\) all divide \(W\)<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+If \(W\ne0\), then \(\deg(abc/\operatorname{rad}(abc))\le\deg W&lt;\deg a+\deg b\), which gives \(\deg c&lt;\deg\operatorname{rad}(abc)\); the same argument on the other two Wronskians gives the full bound, and \(W=0\) forces \(a'=b'=c'=0\)<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Corollaries include nonsolvability of \(ua^p+vb^q+wc^r=0\) when \(1/p+1/q+1/r\le1\), polynomial Fermat's Last Theorem for \(n\ge3\), and Davenport's theorem \(\deg(f^3-g^2)\ge\tfrac12\deg f+1\)<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Baek and Lee formalized the theorem in Lean 4 for fields of arbitrary characteristic, and the formalization has been integrated into mathlib<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>Computational searches are a separate line of evidence: ABC@Home, launched in 2006 by Leiden University with Kennislink, seeks triples with \(\operatorname{rad}(abc)&lt;c\), and as of May 2014 it had found 23.8 million triples<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The highest-quality triple listed, \(a=2\), \(b=3^{10}\cdot109\), \(c=23^5\), has \(\operatorname{rad}(abc)=15042\) and quality \(\log c/\log\operatorname{rad}(abc)\approx1.6299\)<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Numerical evidence of this kind is experimental: no finite set of examples or counterexamples can resolve an asymptotic conjecture, though patterns may lead to insights<sup id="fnref25:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+None of the unconditional bounds, the Mason–Stothers theorem, or the computational searches proves the abc conjecture<sup id="fnref26:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref11:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>A brief history</h2>
+<p>The dates below record events in the IUT dispute. Each entry says whether it is a dated fact or a statement that one party makes, in ordinary words.
+Masser and Oesterlé formulated the abc conjecture in 1985, and nobody disputes this date<sup id="fnref27:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Mochizuki made his work public in August 2012, posting four IUT preprints to his institution's preprint server and website without announcing them to colleagues<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Workshops on IUT were held at RIMS in March 2015, in Beijing in July 2015, in Oxford in December 2015 and at RIMS again in July 2016, and these events did not change the status of the claimed proof<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+In March 2018, Scholze and Stix visited Kyoto University for discussions with Mochizuki and Hoshi, which did not resolve the differences<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Scholze and Stix's report, dated May 2018 and updated in September 2018, identifies a gap in the proof of Corollary 3.12 of IUT III, the step the abc argument depends on; this is a fact about the report's content, and whether the gap is real is a matter of dispute<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Scholze and Stix state that the gap is so severe that small modifications will not rescue the proof strategy, which is their own assertion<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Mochizuki's comments of July 2018 dispute the Scholze–Stix manuscript and maintain that the gap results from their simplifications, which is his own assertion<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The four IUT papers were published in PRIMS in 2021<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Kirti Joshi's 2024 'Arithmetic Teichmüller spaces' papers claim a repair of the theory and a proof of abc, which is Joshi's own assertion<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Joshi's 2025 final report states that every assertion of Scholze and Stix is mathematically false and that Mochizuki's proof is incomplete, which is Joshi's own assertion<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Mochizuki's October 2025 report states that IUT is well established and that the Scholze–Stix manuscript contains no proof of its main assertion, which is his own assertion<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The 2026 developments are the Project LANA interim report and Mochizuki's April 2026 formalization progress report, which the sections on the dispute and on formalizing IUT cover.</p>
+<h2>What the dispute is actually about: identifications</h2>
+<p>The dispute turns on one identification step, and the sources describe its logical shape but disagree about whether the identification is legitimate.
+Put plainly, what is proved is the shape of the argument, while whether the identification is legitimate is someone's opinion.</p>
+<p>Anabelian geometry, in plain terms, is the idea that some geometric objects can be recovered from their symmetry data alone, meaning the Galois or fundamental group data<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Scholze and Stix note that, for the objects in the IUT papers, geometry and group theory are equivalent in this sense, so the anabelian input concerns which group isomorphisms come from isomorphisms of curves<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>IUT works with many parallel copies of the same arithmetic data, called Hodge theaters, and each Hodge theater is a certain amount of data that abstractly comes from the fixed once-punctured elliptic curve<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A pilot is a single marked element of a structure that is carried across a link, and the q-pilot is the collection of Tate parameters q at the bad places<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A Θ-link is a full poly-isomorphism between the prime-strips built from the two sides, where a poly-isomorphism is the set of all isomorphisms between two objects rather than one chosen isomorphism<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The Θ-link forgets the concrete embeddings of the pilot elements into the rings and keeps only the abstract prime-strip data<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Mochizuki's comments state that the Θ-link depends essentially on fixing the multiplicative structures of the rings involved, so it cannot be invariant under identifying its domain and codomain<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The multiradial algorithm of Theorem 3.11 relates the distinct ring structures on the two sides by embedding objects from both sides into a common container, at the cost of indeterminacies<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Log-shells are sets of logarithms of local unit data, and volume containers are the common containers in which log-volumes are compared<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The q-pilot log-volume is computed by the native holomorphic structure as \(-|\log(q)|\)<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>The crux lies between Theorem 3.11 and Corollary 3.12: the question is whether the object computed from the q-pilot in its native structure and the object obtained through the multiradial, Kummer-theoretic procedure are legitimately identified, so that the inequality \(-|\log(q)| \le -|\log(\Theta)|\) holds<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup><sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Scholze and Stix note that the symbols in this inequality have a distinct meaning defined in IUTT-3 and are not simply minus absolute values of logarithms<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Scholze and Stix argue that the identification forces the two sides to coincide, so that the inequality is empty, and that the gap they find cannot be repaired by small modifications<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Their argument is that the diagram of identifications of real lines commutes only up to a factor growing like \(O(\ell^2)\), and such a factor would make the resulting inequality too weak to yield abc<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Mochizuki's July 2018 comments reject this, stating that the argument in the Scholze–Stix section misrepresents Step (xi) of the proof of Corollary 3.12, and that the loop they require to commute does not occur in that proof<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Mochizuki further argues that the objection confuses distinct ring structures and labels, and that such a contradiction, arising from an arbitrarily modified version of the argument, differs from a gap in the logical structure<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Project LANA's 2026 report agrees that the Scholze–Stix diagram does not commute and that repairing it would need a factor too large to prove abc<sup id="fnref6:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+LANA locates the real question in a compatibility condition, labelled (9-1), asserting that the map from the q-pilot and the map from anabelian methods agree for some suitable choice of integral structure, and it reports that this compatibility is not manifestly false<sup id="fnref7:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+LANA states that it does not have a proof of this compatibility<sup id="fnref8:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The report does not offer a final verdict on the validity of IUT theory, and many LANA members hold that the original paper does not contain at least a formalizable proof, although they could not reach consensus on this<sup id="fnref9:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>The logical shape of the argument from Theorem 3.11 to Corollary 3.12 is a matter of record in these sources, though the LANA authors say they have not been able to fully follow the reasoning<sup id="fnref10:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Whether the identification across the Θ-link is legitimate is an opinion: Scholze and Stix hold that it is not, while Mochizuki holds that the objection confuses distinct objects<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<h2>Joshi's repair and the responses</h2>
+<p>Joshi's 2025 final report says that his own work gives a robust version of the theory Mochizuki claimed, that every mathematical assertion of Scholze and Stix is false, and that Mochizuki's own proof is incomplete<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Joshi also says that the abc conjecture therefore 'stands established' by the combination of his papers and Mochizuki's<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+These are Joshi's own claims, and the sources do not show them accepted by anyone else.
+The gap Joshi names is that Mochizuki's notion of an arithmetic holomorphic structure is not shown to yield two or more such structures<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Joshi argues that this must be shown because the proof compares and averages over quantities arising from many such structures<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Mochizuki's March 2024 report, written on two of Joshi's preprints, rejects them as a whole<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+It states that the preprints show their author to be profoundly ignorant of the actual mathematical content of inter-universal Teichmüller theory<sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+It also argues that Joshi's central assertion, that the plurality of arithmetic holomorphic structures is not proven in the IUT papers and so Corollary 3.12 is incorrect, is mathematically false<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Whether the preprints have any meaningful content is Mochizuki's opinion, and Joshi's own papers reject his reading<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Mochizuki's October 2025 report also refers to this exchange, as the sources record it<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<p>Project LANA's 2026 interim report records that attempts at reformulation or alternative explanation by Taylor Dupuy, Kirti Joshi, and others appeared, together with criticisms of those attempts<sup id="fnref11:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The report does not give a final verdict on the validity of IUT theory and says it has not reconstructed a proof of the compatibility problem it isolates<sup id="fnref12:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Its own reading, that the remaining point concerns diagrammatic commutativity or the identity of a specific isomorphism, is the analysis of the LANA authors and not a verdict<sup id="fnref13:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The report says this reading is close to the criticism by Scholze and Stix but differs from it in several respects<sup id="fnref14:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>Neither Mochizuki nor Scholze and Stix accepts Joshi's claims, as the sources give them<sup id="fnref4:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+No independent acceptance of Joshi's repair is documented in the sources.</p>
+<h2>Lean, mathlib and the size of comparable projects</h2>
+<p>Formal verification works by having a small program, the proof kernel, check every inference from the definitions and axioms, so a machine-checked proof is only as trustworthy as the statement and definitions that humans accept.
+Lean's type theory is dependent and adds a choice axiom and propositional extensionality<sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</p>
+<p>Mathlib is a community-driven library of formalized mathematics for Lean, with no central organization, that grew from 15k to 140k lines of code in two years and had 73 contributors and 11 maintainers in 2019<sup id="fnref2:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+It is designed as a basis for research-level mathematics and as a standard library, much of its content is undergraduate-level mathematics, and analysis is described as a weaker point<sup id="fnref3:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Its structure uses type classes to organize algebraic and order structures, and it relies on tactic automation, including the simplifier simp<sup id="fnref4:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The 2019 paper does not discuss anabelian geometry, Teichmüller theory or Grothendieck-universe technology, so for IUT the reader should infer a gap from these missing prerequisites rather than from a stated shortfall<sup id="fnref5:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Mathlib does build cardinals from a universe, so some universe machinery exists, but how IUT's universes would be encoded is a choice the sources do not discuss<sup id="fnref6:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</p>
+<p>Buzzard's Fermat's Last Theorem project uses Patrick Massot's blueprint software and follows a 21st-century route built on the R = T idea rather than the original Wiles proof<sup id="fnref:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Before the 2026 claim, the project was expected to take years, and the blueprint for its initial phase alone runs to 86 pages<sup id="fnref:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Anthropic's September 2026 blog post claims that Claude, working largely autonomously over 11 days, wrote the first complete computer-checked proof of Fermat's Last Theorem in Lean; this is the company's claim, and the sources do not verify it independently<sup id="fnref2:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The post reports 13 million lines of Lean, over five times the size of mathlib, and says a comparator confirmed that the theorem's statement matches mathlib's statement of FLT<sup id="fnref3:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+If the claim holds, it shows that a well-specified existing theorem with an agreed statement can be autoformalized quickly against mathlib.
+It does not show that IUT can be formalized the same way, because the IUT dispute concerns whether the definitions capture the intended objects, which an FLT statement does not; this is my analysis, not a source's finding.
+The Liquid Tensor Experiment is not covered by these sources and is mentioned only as general background.</p>
+<p>The Mason–Stothers formalization by Baek and Lee formalizes an elementary proof for arbitrary fields, has been integrated into mathlib, and covers the polynomial Fermat–Catalan, elliptic curve and Davenport corollaries<sup id="fnref12:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The authors report that the elliptic-curve corollary requires a large body of code for algebraic manipulation, so even a short polynomial result took substantial formal work<sup id="fnref13:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<h2>Formalizing IUT: efforts and whether it could settle the dispute</h2>
+<p>Two statements of inter-universal Teichmüller theory (IUT) sit at the centre of the dispute: Theorem 3.11 and Corollary 3.12 of IUT III, from which the inequality that would yield abc is derived<sup id="fnref15:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Mochizuki's October 2025 report states that the significance of Lean for IUT lies in producing a precise record of the logical structure of IUT, one that can be used to communicate its simplicity to other mathematicians<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The same report is sceptical that Lean-style formalization can resolve social and political disputes, yet calls it the best and perhaps only available technology for that purpose<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+It names the lack of professional mathematicians with both a thorough understanding of IUT and professional Lean expertise as the main practical obstacle to formalization<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<p>The April 2026 preliminary progress report, written jointly with Hoshi, Yamashita and Yang, describes Lean formalization as a communication tool and calls the logic of the final portion of IUT simple<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+It plans five stages, with Stage 1 being the implication from Theorem 3.11 to Corollary 3.12, which the report says has received the most public attention<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The later stages cover the proof of Theorem 3.11 itself, earlier IUT results, and earlier anabelian results, and the report suggests that groups outside its own research group could take up the most routine of these<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Its skeletal Lean code for the implication from Theorem 3.11 to Corollary 3.12 moves the operation 'hull+det' into an intermediate statement, so that the core task becomes a simultaneous comparison of the q-pilot and the Θ-pilot<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The report describes this code as skeletal and says that work on the algorithmic parallel transport aspect is ongoing<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Project LANA states that its objective regarding the verification of IUT lies in its Lean formalization<sup id="fnref16:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The sources examined for this section contain no statements on IUT formalization by Scholze, Buzzard or Joshi.</p>
+<p>As analysis, a Lean proof that the stated steps imply Corollary 3.12 would settle a narrow question: whether those steps, given their definitions, logically entail the conclusion.
+It could not settle whether the formal definitions of Hodge theaters, log-shells and the Θ-link capture the informal objects, which is where the dispute lies.
+A skeleton with abstract axioms could therefore encode the contested identification as an assumption, so a successful proof would show only that the axioms suffice.
+The LANA report locates the open point in the compatibility between the construction from the q-side and the construction through the multiradial procedure, and says the project does not yet have a proof of that compatibility<sup id="fnref17:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The LANA report also states that the Lean code produced so far still contains many black boxes and is not a complete formal proof<sup id="fnref18:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>As opinion, the objection that a failed formalization can be blamed on the translation is a fair point of method, since a failure may reflect a faulty encoding rather than a faulty argument.
+Its mirror image is that a successful formalization can be blamed on a wrong formalization of the key definitions, so success alone would not settle the dispute.
+Mochizuki raises a related concern that Lean code verifies only what it says, not the human intentions attached to it<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+As analysis, an acceptable test would need statements agreed in advance by both sides, definitions checked independently by people who did not write them, and an explicit treatment of universes and indeterminacies.</p>
+<h2>Side-by-side: the positions and approaches compared</h2>
+<p>The table sets the main positions side by side, and each row says whether a statement is established, asserted, or a named person's judgment.
+In ordinary words, a statement is proved when a checked argument establishes it, claimed when its author asserts it without the community having accepted it, and someone's opinion when a named person judges it.
+Mochizuki and a few other mathematicians claim that IUT yields a proof of abc, but the mathematical community has not accepted this<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<table>
+<thead>
+<tr>
+<th>Position</th>
+<th>Claim about abc</th>
+<th>Status and whose view</th>
+<th>Main evidence</th>
+<th>Role of Lean</th>
+<th>Key weakness</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mason–Stothers (function fields)</td>
+<td>A polynomial analogue, not the integer conjecture</td>
+<td>Proved and formalized in Lean 4</td>
+<td>Derivative-based argument</td>
+<td>Formalized and merged into mathlib</td>
+<td>Does not transfer directly to integers<sup id="fnref16:4"><a class="footnote-ref" href="#fn:4">4</a></sup></td>
+</tr>
+<tr>
+<td>Pasten and earlier unconditional bounds</td>
+<td>Bounds on c in terms of rad(abc), weaker than the epsilon form</td>
+<td>Pasten's 2023 preprint: a claim by its author</td>
+<td>Linear forms in logarithms; Shimura-curve methods</td>
+<td>None reported</td>
+<td>Bounds are not the epsilon form<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Mochizuki's IUT</td>
+<td>Proves abc</td>
+<td>Claimed by Mochizuki and a few others; not accepted by the community</td>
+<td>Four 2012 preprints, published in PRIMS in 2021</td>
+<td>Mochizuki's opinion: formalization is straightforward in principle</td>
+<td>Gap at Corollary 3.12 identified by Scholze and Stix; Mochizuki's opinion is that they simplified the theory<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref8:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+<tr>
+<td>Scholze–Stix</td>
+<td>No proof; the Corollary 3.12 gap is, in their opinion, severe</td>
+<td>Their opinion</td>
+<td>Analysis of identifications between Hodge theaters</td>
+<td>No Lean role; the gap is conceptual</td>
+<td>Simplifications disputed by Mochizuki<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+<tr>
+<td>Joshi's repair</td>
+<td>abc is proved by a rebuilt theory</td>
+<td>Joshi's claim; Joshi's opinion that Mochizuki's proof is incomplete</td>
+<td>Joshi's arXiv series and 2025 report</td>
+<td>Not described in the sources</td>
+<td>Mochizuki's proof is incomplete, in Joshi's opinion<sup id="fnref8:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+<tr>
+<td>Project LANA's neutral analysis</td>
+<td>No verdict on IUT</td>
+<td>Neither proved nor claimed; no verdict given</td>
+<td>Reconstruction of the step from Theorem 3.11 to Corollary 3.12</td>
+<td>Lean formalization in progress</td>
+<td>A compatibility problem is isolated but no proof is reconstructed<sup id="fnref21:11"><a class="footnote-ref" href="#fn:11">11</a></sup></td>
+</tr>
+<tr>
+<td>Lean-formalization route</td>
+<td>Would check stated lemmas, not abc itself</td>
+<td>Mochizuki's stated plan; no completed formalization in the sources</td>
+<td>Skeletal Lean code for the step from 3.11 to 3.12</td>
+<td>Central role as a shared record</td>
+<td>Trusted definitions and faithful translation of identifications<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Joshi's claims and the objections of Mochizuki and Scholze–Stix are not reconciled in the sources, so each cell should be read with its attribution<sup id="fnref7:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref7:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<h2>Verdict and open questions</h2>
+<p>In plain words, abc is not accepted as proved, and the mainstream mathematical community still regards it as unproven<sup id="fnref28:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+That view is the community's, as Wikipedia reports it, and Mochizuki's claimed proof has not convinced the number theory community at large<sup id="fnref29:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Scholze and Stix's view that the gap is so severe that small modifications will not rescue the proof strategy is their own opinion, which Mochizuki disputes<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Project LANA has not reconstructed a proof of the required compatibility and gives no final verdict, so it neither accepts the proof nor settles the matter against it<sup id="fnref19:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Mochizuki presents a Lean formalization as a communication tool, which is his own opinion about what such a formalization is for<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Joshi's claimed repair is not accepted in the sources reviewed here, and no independent acceptance of it is documented there.</p>
+<p>The open questions are as follows.</p>
+<ul>
+<li>Is the identification at Corollary 3.12 legitimate, so that the inequality holds, or does it make the inequality vacuous as Scholze and Stix claim<sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref20:11"><a class="footnote-ref" href="#fn:11">11</a></sup>?</li>
+<li>Can IUT's statements be encoded in Lean faithfully<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>Will Mochizuki's Lean project be completed and independently reviewed<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>Can Pasten-type unconditional bounds approach the conjecture's epsilon form<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>?</li>
+<li>Is Joshi's theory a real alternative, or does it remain an unaccepted claim?</li>
+</ul>
+<h2>Summary and self-check questions</h2>
+<p>The abc conjecture is not accepted as proved, and the mainstream view still treats it as a conjecture<sup id="fnref30:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Mochizuki's claimed proof through inter-universal Teichmüller theory (IUT) has not been widely accepted, because at least one specific point in the argument has been identified as a gap by some other experts<sup id="fnref31:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For each \(\varepsilon&gt;0\), the conjecture says that only finitely many coprime triples with \(a+b=c\) satisfy \(c&gt;\operatorname{rad}(abc)^{1+\varepsilon}\), where \(\operatorname{rad}(n)\) is the product of the distinct primes dividing \(n\)<sup id="fnref32:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The Mason–Stothers theorem, the polynomial analogue, has an elementary proof and has been formalized in Lean 4 and integrated into mathlib<sup id="fnref14:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>As a worked check, take the triple \((3,125,128)\): here \(3\cdot125\cdot128=2^7\cdot3\cdot5^3\), so \(\operatorname{rad}(abc)=2\cdot3\cdot5=30\) and \(q(3,125,128)=\dfrac{\log 128}{\log 30}\approx 1.4266\)<sup id="fnref33:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<ul>
+<li>Pick a different coprime triple with \(a+b=c\), compute \(\operatorname{rad}(abc)\) by listing the distinct primes of \(abc\), and then compute \(q(a,b,c)=\log c/\log\operatorname{rad}(abc)\)<sup id="fnref34:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Why is Mason–Stothers provable by an elementary argument while abc is not, and what role do derivatives and the Wronskian play<sup id="fnref15:4"><a class="footnote-ref" href="#fn:4">4</a></sup>?</li>
+<li>What exactly is disputed at Corollary 3.12: whether the object computed from the q-pilot and the object from the multiradial procedure may be legitimately identified<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>What separates proved from claimed in the IUT story<sup id="fnref35:1"><a class="footnote-ref" href="#fn:1">1</a></sup>?</li>
+<li>Why would a failed or a successful Lean formalization of IUT each be contestable<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>What does the size of the FLT formalization suggest about IUT<sup id="fnref4:16"><a class="footnote-ref" href="#fn:16">16</a></sup>?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Contributors to Wikimedia projects (2003). <a href="https://en.wikipedia.org/wiki/Abc_conjecture"><em>abc conjecture</em></a>. en.wikipedia.org (reference).&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref30:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref31:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref32:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref33:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref34:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref35:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Scholze, P., Stix, J. (2018). <em>Why abc is still a conjecture</em>. Manuscript. Cited at pages 1, 2, 3, 4, 5, 6, 8, 9, 10.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Mochizuki, S. (2026). <em>On the Formalization of IUT: A Preliminary Progress Report [Joint work in progress with Y. Hoshi, G. Yamashita, Y. Yang, ...]</em>. Progress report, RIMS Kyoto University, April 2026. Cited at pages 2, 4, 9, 11.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Baek, J., Lee, S. (2024). <a href="https://arxiv.org/pdf/2408.15180"><em>Formalizing Mason-Stothers Theorem and its Corollaries in Lean 4</em></a>. arxiv.org (scholarly). Cited at pages 1, 2, 3, 4, 10, 16.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Pasten, H. (2023). <em>The largest prime factor of \(n^2+1\) and improvements on subexponential \(ABC\)</em>. arXiv preprint 2312.03566. Cited at pages 1, 2.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Contributors to Wikimedia projects (2012). <a href="https://en.wikipedia.org/wiki/Inter-universal_Teichmuller_theory"><em>Inter-universal Teichmüller theory</em></a>. en.wikipedia.org (reference).&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Klarreich, E. (2018). <em>Titans of Mathematics Clash Over Epic Proof of ABC Conjecture</em>. Quanta Magazine, 20 September 2018.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>kurims.kyoto-u.ac.jp (2018). <a href="https://www.kurims.kyoto-u.ac.jp/~motizuki/Cmt2018-05.pdf"><em>Comments on the Manuscript By Scholze-stix Concerning Inter-universal Teichmüller Theory (iutch)</em></a>. kurims.kyoto-u.ac.jp (institutional). Cited at pages 3, 6, 7.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Joshi, K. (2025). <em>Final Report on the Mochizuki-Scholze-Stix Controversy</em>. arXiv preprint 2505.10568. Cited at pages 1, 6.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Mochizuki, S. (2025). <em>Report on the Current Situation Surrounding Inter-Universal Teichmüller Theory (IUT)</em>. Report, RIMS Kyoto University, October 2025. Cited at pages 1, 2, 19, 21, 28.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>Project LANA (2026). <em>Project LANA Interim Report on IUT Theory</em>. Interim report. Cited at pages 1, 2, 4, 5, 7, 17, 19, 43, 46, 49.&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>Mochizuki, S. (2024). <em>Report on the Recent Series of Preprints by K. Joshi</em>. Report, RIMS Kyoto University, March 2024. Cited at pages 1, 5.&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>Joshi, K. (2024). <em>Construction of Arithmetic Teichmuller Spaces IV: Proof of the abc-conjecture</em>. arXiv preprint 2403.10430. Cited at page 4.&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>The mathlib Community (2019). <em>The Lean mathematical library</em>. arXiv preprint 1910.09336. Cited at pages 1, 2, 3.&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+<li id="fn:15">
+<p>Lean FLT project web page (no author shown) (n.d.). <em>Formalizing Fermat's Last Theorem in Lean: A Landmark Mathematical Project</em>. Web page.&#160;<a class="footnote-backref" href="#fnref:15" title="Jump back to footnote 15 in the text">&#8617;</a></p>
+</li>
+<li id="fn:16">
+<p>Anthropic (2026). <em>Formalizing Fermat's Last Theorem</em>. Anthropic blog post (Science), 4 September 2026.&#160;<a class="footnote-backref" href="#fnref:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:16" title="Jump back to footnote 16 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>

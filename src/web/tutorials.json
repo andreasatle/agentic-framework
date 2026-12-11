@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/abc-lean.html",
+  "title": "Is abc Proved? The abc Conjecture, Mochizuki's IUT, and What Lean Can and Cannot Settle",
+  "date": "2026-12-11",
+  "summary": "An explainer with a verdict: what the abc conjecture says and why it matters, what is proved without inter-universal Teichmüller theory, what the Scholze–Stix dispute over Corollary 3.12 is about, Joshi's proposed repair, and the Lean formalization efforts of Mochizuki's group and Project LANA, with what a formal proof could and could not settle; from 16 sources, every cited statement checked (85% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/every-swirl.html",
   "title": "Resolving Every Swirl: Is Next-Token Prediction the Wrong Way to Learn a World Model?",
   "date": "2026-12-10",
