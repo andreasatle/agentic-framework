@@ -25,20 +25,20 @@ Houston, TX (Remote)
 
 Senior AI Engineer with extensive experience building **production‑grade, governed AI systems**. Specialized in **LLM‑based agent architectures** with strict schema validation, bounded execution, and enterprise‑ready safety controls. Proven ability to **design, ship, and iterate** on AI agents that integrate into real business workflows with measurable impact, cost awareness, and security.
 
-**Agent Architecture Focus:** planner–worker–critic loops, supervisor orchestration, schema‑enforced I/O, bounded retries, deterministic state transitions, and auditable outputs.
+**Agent Architecture Focus:** planner–executor–critic loops, supervisor orchestration, schema‑enforced I/O, bounded retries, deterministic state transitions, and auditable outputs.
 
 ---
 
 ## Core Skills
 
 **AI & Agents**
-LLM‑based agents (OpenAI SDK), RAG architectures, embeddings, evaluation harnesses, agent governance & safety
+LLM‑based agents, multi‑agent orchestration, RAG architectures (hybrid keyword + vector search), embeddings, evaluation harnesses, agent governance & safety, open‑weight and local models
 
 **Programming**
 Python (primary), Go, C/C++, SQL
 
 **Frameworks & APIs**
-FastAPI, Flask, gRPC, REST, Pydantic v2
+LangChain, LangGraph, FastAPI, Flask, gRPC, REST, Pydantic v2
 
 **Infrastructure & Data**
 AWS, Docker, Kubernetes, ChromaDB, MySQL, SQLite
@@ -82,6 +82,14 @@ Schema‑driven design, cost‑aware inference, deterministic workflows, CI/CD, 
 ---
 
 ## Selected Projects
+
+**AgentSwarm — a research framework for multi‑agent software and document work**
+(<a href="https://github.com/andreasatle/agentswarm" class="nav-link">github.com/andreasatle/agentswarm</a>, 2026) Independent agent teams (executors, testers, red teams, planners) coordinate through a shared, append‑only blackboard instead of calling each other, and move work through gated maturity levels to a git merge queue. Python, Pydantic, LangChain/LangGraph, Docker sandboxes, SQLite; ~30k lines with 950+ tests.
+
+* On problems with a full test suite, the swarm built a CommonMark converter and a TOML parser from empty stubs to **100% of the spec tests and of held‑out tests** no agent had seen; harder targets (jq, YAML) reached 94–98% held out. Producers can never write or change their own acceptance checks.
+* **Cost‑aware model routing:** each step is sent to the cheapest model whose measured success rate meets a threshold; every model call has typed, schema‑validated input and output.
+* **Benchmarked eight open‑weight coding models** (local and hosted) at equal cost, and found and fixed two flaws in the measure itself (a score inflated by rejecting everything, and a check bypassed through dynamic imports).
+* A **document pipeline** with source retrieval, citation audits and red‑team review, run from a FastAPI web studio with human approval steps.
 
 **JEPA World Model + CEM/MPC Planner (2026)**
 Self-supervised world model trained from pixels on dm_control ball-in-cup; CEM planner in a closed MPC loop. Fixed long-horizon drift with unrolled training and predictor stride; raised task success from 60% to 97% from random starts. [Details](/work/jepa-ball-in-cup)
