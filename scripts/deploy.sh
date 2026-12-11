@@ -30,6 +30,23 @@ if [ -n "$(git status --porcelain src/web/static/andreas-atle-resume.pdf)" ]; th
   exit 1
 fi
 
+# Every AgentSwarm page has its PDF beside it (printed here when missing or older than the page), and every
+# swarm document in tutorials.json its Markdown (from the run's document.md, by scripts/tutorial-markdown.py):
+# stop until both are committed.
+scripts/tutorial-pdfs.sh
+missing=$(python3 -c '
+import json, pathlib
+for item in json.load(open("src/web/tutorials.json")):
+    page = pathlib.Path("src/web" + item["href"])
+    if page.suffix == ".html" and not page.with_suffix(".md").is_file():
+        print(page.name, end=" ")
+')
+if [ -n "$(git status --porcelain src/web/static/agentswarm)" ] || [ -n "$missing" ]; then
+  [ -z "$missing" ] || echo "[deploy] no Markdown beside: $missing (scripts/tutorial-markdown.py)" >&2
+  echo "[deploy] commit the AgentSwarm pages' PDFs and Markdown, then deploy" >&2
+  exit 1
+fi
+
 echo "[deploy] pushing main"
 git push origin main
 
