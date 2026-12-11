@@ -22,6 +22,14 @@ if [ -d "$agentswarm/.git" ]; then
   fi
 fi
 
+# The resume PDF is printed from content/resume.md: print it again if the resume changed, and stop until the
+# new PDF is committed, so the download never shows an older resume than the page.
+scripts/resume-pdf.sh
+if [ -n "$(git status --porcelain src/web/static/andreas-atle-resume.pdf)" ]; then
+  echo "[deploy] the resume PDF was printed again from resume.md: commit it, then deploy" >&2
+  exit 1
+fi
+
 echo "[deploy] pushing main"
 git push origin main
 
