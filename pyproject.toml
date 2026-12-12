@@ -18,6 +18,11 @@ dependencies = [
     "uvicorn>=0.40.0",
 ]
 
+[project.optional-dependencies]
+# Search by meaning (web/search.py): a small sentence-embedding model on the CPU; turned on with
+# AGENTIC_SEARCH_EMBEDDER=fastembed. Needs about 300 MB of memory while the app runs.
+search = ["fastembed>=0.4"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["agentic*", "domain*"]
