@@ -169,4 +169,6 @@ class TestSearchPage:
         assert "#:~:text=" in page.text
         found = client.get("/search", params={"q": "sparse autoencoders", "format": "json"}).json()
         assert found and all(hit["link"].startswith("/") for hit in found)
-        assert client.get("/search").status_code == 200
+        assert 'href="/blog"' in page.text
+        emptied = client.get("/search", params={"q": " "}, follow_redirects=False)
+        assert emptied.status_code == 303 and emptied.headers["location"] == "/blog"

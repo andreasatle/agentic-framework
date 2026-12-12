@@ -945,6 +945,8 @@ SEARCH = Search.site()
 def search(request: Request, q: str = "", format: str = "html"):
     """Search the site's writing by passage (web/search.py). Synchronous, so FastAPI runs it in a thread: the first
     search builds the index."""
+    if not q.strip() and format != "json":
+        return RedirectResponse("/blog", status_code=303)  # an emptied search box: back to the whole list
     hits = SEARCH.find(q[:200])
     if format == "json":
         return JSONResponse([
