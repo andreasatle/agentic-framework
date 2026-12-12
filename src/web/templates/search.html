@@ -26,7 +26,7 @@
 <section class="section" style="padding-top:32px">
   <div class="wrap narrow">
     <form class="search-form" action="/search" method="get" role="search">
-      <input type="search" name="q" value="{{ query }}" placeholder="e.g. how do sparse autoencoders find features" aria-label="Search the writing" autofocus>
+      <input type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="e.g. how do sparse autoencoders find features" aria-label="Search the writing" autofocus>
       <button type="submit">Search</button>
     </form>
     <p class="muted" style="font-size:13px"><a href="/blog">← All writing</a> · {% if semantic %}Matched by words and by meaning.{% else %}Matched by words.{% endif %} A result opens the page at its passage.</p>
