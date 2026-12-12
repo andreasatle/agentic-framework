@@ -62,6 +62,10 @@ class TestPassageReader:
         assert "Short." not in texts
         assert any(t.startswith("Math is skipped: and the sentence") for t in texts)
 
+    def test_tex_is_left_out(self) -> None:
+        page = r"<p>The energy $$E(z) = \lVert P(z) - g \rVert$$ is small when the prediction $\hat z$ is near the goal \(g\) state.</p>"
+        assert PassageReader.read(page) == [("", "The energy is small when the prediction is near the goal state.")]
+
     def test_reference_lists_and_footnote_marks_are_left_out(self) -> None:
         texts = [text for _, text in PassageReader.read(PAGE)]
         assert "A claim with a citation stays a passage without the footnote's number." in texts
@@ -124,6 +128,20 @@ class TestSearch:
 
 
 class TestIndex:
+    def test_the_whole_phrase_comes_first_then_words_close_together(self) -> None:
+        document = Document("/d", "D", "Essay", "2026-01-01")
+        index = Index([
+            Passage(document, "", "fusion of rank lists, which is called reciprocal by some, is at length here"),
+            Passage(document, "", "reciprocal rank fusion merges"),
+            Passage(document, "", "fusion " * 20 + "rank reciprocal"),
+        ])
+        assert index.by_keywords("reciprocal rank fusion", 10) == [1, 2, 0]
+
+    def test_a_quoted_phrase_must_appear_as_written(self) -> None:
+        document = Document("/d", "D", "Essay", "2026-01-01")
+        index = Index([Passage(document, "", "rank fusion"), Passage(document, "", "fusion rank")])
+        assert index.by_keywords('"fusion rank"', 10) == [1]
+
     def test_question_words_are_not_searched_for(self) -> None:
         assert Index.terms("What is Lean good for?") == ["lean"]
         assert Index.terms("what is it") == ["what", "is", "it"]  # nothing left: search them after all

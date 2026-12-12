@@ -84,6 +84,7 @@ class PassageReader(HTMLParser):
     # title matching a query is not the page saying something about it.
     SKIPPED_CLASSES = {"footnote", "footnotes", "footnote-ref", "footnote-backref"}
     SKIPPED_SECTIONS = {"references", "sources", "bibliography", "works cited"}
+    TEX = re.compile(r"\$\$.*?\$\$|\\\[.*?\\\]|\\\(.*?\\\)|\$[^$\s][^$]*?\$", re.S)  # math the page typesets in the browser
     SHORTEST = 8  # words: shorter blocks are captions, labels and table cells
 
     def __init__(self) -> None:
@@ -128,7 +129,7 @@ class PassageReader(HTMLParser):
         elif tag in self.BLOCKS and self.block is not None:
             self.depth -= 1
             if self.depth == 0:
-                text = self.joined(self.block)
+                text = " ".join(self.TEX.sub(" ", "".join(self.block)).split())
                 listed = self.section.lower().strip(" :") in self.SKIPPED_SECTIONS
                 if len(text.split()) >= self.SHORTEST and not listed:
                     self.passages.append((self.section, text))
@@ -289,14 +290,22 @@ class Index:
         return kept or words
 
     def by_keywords(self, query: str, limit: int) -> list[int]:
-        """Passages with every word of the query first, then those with some of them."""
-        terms = self.terms(query)
-        if not terms:
-            return []
-        quoted = [f'"{term}"' for term in terms]
+        """Passages ranked in tiers: the whole query as a phrase, then its words close together, then all of them
+        anywhere, then some of them. A phrase in double quotes must appear as it is written."""
+        phrases = [" ".join(re.findall(r"\w+", quoted.lower())) for quoted in re.findall(r'"([^"]+)"', query)]
+        phrases = [phrase for phrase in phrases if phrase]
+        if phrases:
+            tiers = [" AND ".join(f'"{phrase}"' for phrase in phrases)]
+        else:
+            terms = self.terms(query)
+            if not terms:
+                return []
+            quoted = [f'"{term}"' for term in terms]
+            whole = " ".join(re.findall(r"\w+", query.lower()))
+            tiers = [f'"{whole}"', f"NEAR({' '.join(quoted)}, 10)", " AND ".join(quoted), " OR ".join(quoted)]
         found: list[int] = []
         with self.lock:
-            for match in dict.fromkeys([" AND ".join(quoted), " OR ".join(quoted)]):
+            for match in dict.fromkeys(tiers):
                 rows = self.keywords.execute(
                     "select rowid from passages where passages match ? order by bm25(passages, 2.0, 1.5, 1.0) limit ?",
                     (match, limit),
