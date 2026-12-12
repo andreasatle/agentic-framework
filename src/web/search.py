@@ -273,21 +273,36 @@ class Index:
         )
         self.lock = threading.Lock()
 
-    @staticmethod
-    def terms(query: str) -> list[str]:
-        return re.findall(r"\w+", query.lower())
+    # Question words and other words nearly every passage has: kept, they rank a passage for saying "what" and
+    # "good" (I. J. Good, in one test) over one about the query's subject.
+    STOPWORDS = frozenset(
+        """a about all also an and any are as at be been but by can could did do does doing for from good had has
+        have how i if in into is it its me more most my no not of on or our so some such than that the their them
+        then there these they this those to too use used uses using very was we were what when where which who
+        why will with would you your""".split()
+    )
+
+    @classmethod
+    def terms(cls, query: str) -> list[str]:
+        words = re.findall(r"\w+", query.lower())
+        kept = [word for word in words if word not in cls.STOPWORDS]
+        return kept or words
 
     def by_keywords(self, query: str, limit: int) -> list[int]:
+        """Passages with every word of the query first, then those with some of them."""
         terms = self.terms(query)
         if not terms:
             return []
-        match = " OR ".join(f'"{term}"' for term in terms)
+        quoted = [f'"{term}"' for term in terms]
+        found: list[int] = []
         with self.lock:
-            rows = self.keywords.execute(
-                "select rowid from passages where passages match ? order by bm25(passages, 2.0, 1.5, 1.0) limit ?",
-                (match, limit),
-            ).fetchall()
-        return [row[0] for row in rows]
+            for match in dict.fromkeys([" AND ".join(quoted), " OR ".join(quoted)]):
+                rows = self.keywords.execute(
+                    "select rowid from passages where passages match ? order by bm25(passages, 2.0, 1.5, 1.0) limit ?",
+                    (match, limit),
+                ).fetchall()
+                found += [row[0] for row in rows if row[0] not in found]
+        return found[:limit]
 
     def by_meaning(self, vector: list[float], limit: int) -> list[int]:
         import numpy as np

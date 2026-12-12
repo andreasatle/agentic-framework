@@ -124,6 +124,15 @@ class TestSearch:
 
 
 class TestIndex:
+    def test_question_words_are_not_searched_for(self) -> None:
+        assert Index.terms("What is Lean good for?") == ["lean"]
+        assert Index.terms("what is it") == ["what", "is", "it"]  # nothing left: search them after all
+
+    def test_passages_with_every_word_come_first(self) -> None:
+        document = Document("/d", "D", "Essay", "2026-01-01")
+        index = Index([Passage(document, "", "fusion fusion fusion fusion"), Passage(document, "", "rank fusion, at length here")])
+        assert index.by_keywords("rank fusion", 10) == [1, 0]
+
     def test_fusion_rewards_agreement(self) -> None:
         index = Index([])
         fused = index.fused([[1, 2, 3], [3, 2, 9]], 10)
