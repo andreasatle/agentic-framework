@@ -80,12 +80,17 @@ class PassageReader(HTMLParser):
     BLOCKS = {"p", "li", "blockquote", "dd", "td"}
     HEADINGS = {"h2", "h3", "h4"}
     SKIPPED = {"script", "style", "math", "pre", "code", "nav", "footer", "header", "figure", "svg", "head"}
+    # The reference list and the footnote marks (numbers in the text, back-links in the list): a source's
+    # title matching a query is not the page saying something about it.
+    SKIPPED_CLASSES = {"footnote", "footnotes", "footnote-ref", "footnote-backref"}
+    SKIPPED_SECTIONS = {"references", "sources", "bibliography", "works cited"}
     SHORTEST = 8  # words: shorter blocks are captions, labels and table cells
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.passages: list[tuple[str, str]] = []
         self.section = ""
+        self.skipped: str | None = None  # the tag of the element being left out, and how deep in it we are
         self.skipping = 0
         self.heading: list[str] | None = None
         self.block: list[str] | None = None
@@ -99,10 +104,12 @@ class PassageReader(HTMLParser):
         return reader.passages
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self.SKIPPED:
-            self.skipping += 1
-        elif self.skipping:
+        if self.skipped is not None:
+            self.skipping += tag == self.skipped
             return
+        classes = set((dict(attrs).get("class") or "").split())
+        if tag in self.SKIPPED or classes & self.SKIPPED_CLASSES:
+            self.skipped, self.skipping = tag, 1
         elif tag in self.HEADINGS:
             self.heading = []
         elif tag in self.BLOCKS:
@@ -111,10 +118,10 @@ class PassageReader(HTMLParser):
             self.depth += 1
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIPPED:
-            self.skipping = max(0, self.skipping - 1)
-        elif self.skipping:
-            return
+        if self.skipped is not None:
+            self.skipping -= tag == self.skipped
+            if self.skipping == 0:
+                self.skipped = None
         elif tag in self.HEADINGS and self.heading is not None:
             self.section = self.joined(self.heading)
             self.heading = None
@@ -122,12 +129,13 @@ class PassageReader(HTMLParser):
             self.depth -= 1
             if self.depth == 0:
                 text = self.joined(self.block)
-                if len(text.split()) >= self.SHORTEST:
+                listed = self.section.lower().strip(" :") in self.SKIPPED_SECTIONS
+                if len(text.split()) >= self.SHORTEST and not listed:
                     self.passages.append((self.section, text))
                 self.block = None
 
     def handle_data(self, data: str) -> None:
-        if self.skipping:
+        if self.skipped is not None:
             return
         if self.heading is not None:
             self.heading.append(data)

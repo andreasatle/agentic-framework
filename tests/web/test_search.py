@@ -11,6 +11,11 @@ PAGE = """<html><head><title>x</title><style>p{}</style></head><body><nav><p>Wor
 <p>Short.</p>
 <h2>Fusing rankings</h2>
 <ul><li>Reciprocal rank fusion adds one over sixty plus the rank from <em>every</em> list a passage appears in.</li></ul>
+<p>A claim with a citation<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup> stays a passage without the footnote's number.</p>
+<h2>References</h2>
+<ul><li>Robertson, S. and Zaragoza, H. (2009). The Probabilistic Relevance Framework: BM25 and Beyond.</li></ul>
+<div class="footnote"><ol><li id="fn:1"><p>Cormack, G. (2009). Reciprocal rank fusion outperforms Condorcet and individual rank learning methods.&#160;<a class="footnote-backref" href="#fnref:1">&#8617;</a><a class="footnote-backref" href="#fnref2:1">&#8617;</a></p></li></ol></div>
+<h2>Closing</h2>
 <p>Math is skipped: <math><mi>x</mi></math> and the sentence around it still counts as a passage of text.</p>
 </body></html>"""
 
@@ -57,6 +62,11 @@ class TestPassageReader:
         assert "Short." not in texts
         assert any(t.startswith("Math is skipped: and the sentence") for t in texts)
 
+    def test_reference_lists_and_footnote_marks_are_left_out(self) -> None:
+        texts = [text for _, text in PassageReader.read(PAGE)]
+        assert "A claim with a citation stays a passage without the footnote's number." in texts
+        assert not any("Robertson" in t or "Cormack" in t or "↩" in t for t in texts)
+
 
 class TestPassage:
     def test_the_link_scrolls_to_the_passage_by_its_first_words(self) -> None:
@@ -92,7 +102,7 @@ class TestSearch:
         first, second = FakeEmbedder(), FakeEmbedder()
         Search(lib, lambda: first, EmbeddingCache(cache), background=False).find("rank")
         Search(lib, lambda: second, EmbeddingCache(cache), background=False).find("rank")
-        assert first.embedded == 3 and second.embedded == 0
+        assert first.embedded == 4 and second.embedded == 0
 
     def test_the_index_is_rebuilt_when_the_blog_changes(self, tmp_path) -> None:
         posts: list = []
