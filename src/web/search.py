@@ -220,7 +220,8 @@ class FastEmbedder:
         self.model = TextEmbedding(model)
 
     def documents(self, texts: list[str]) -> list[list[float]]:
-        return [vector.tolist() for vector in self.model.embed(texts, batch_size=32)]
+        # Eight at a time: 32 peaked at 1.6 GB of memory, 8 at 0.6 GB, and was as fast.
+        return [vector.tolist() for vector in self.model.embed(texts, batch_size=8)]
 
     def query(self, text: str) -> list[float]:
         return next(iter(self.model.query_embed(text))).tolist()
