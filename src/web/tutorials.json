@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/prompt-engineering.html",
+  "title": "Prompt Engineering: A Tutorial on How It Evolved, What the Evidence Supports, and Where It Breaks",
+  "date": "2026-12-12",
+  "summary": "For a practitioner who writes prompts but hasn't read the research: how prompting evolved (GPT-3's few-shot learning, chain of thought and self-consistency, instruction tuning and RLHF, tool use and agent prompts), which techniques the evidence supports and when, and where prompts break (sensitivity to wording and format, prompt injection, prompts that don't transfer between models), with evaluation and automatic optimization, and what reasoning models change; from 15 sources, every cited statement checked (75% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/ai-security.html",
   "title": "Software and Web Security in the AI Era: How Attacks Work and What AI Changes",
   "date": "2026-12-11",
