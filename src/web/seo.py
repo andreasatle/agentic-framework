@@ -17,7 +17,7 @@ SITE = "https://atle.dev"
 DESCRIPTION_LIMIT = 160
 
 # Pages only the editor uses: kept out of search results.
-PRIVATE_PREFIXES = ("/blog/editor", "/blog/edit/", "/blog/revisions", "/blog/writer")
+PRIVATE_PREFIXES = ("/blog/editor", "/blog/edit/", "/blog/revisions", "/blog/writer", "/search")  # search results: no pages of their own
 
 
 def excerpt(text: str, limit: int = DESCRIPTION_LIMIT) -> str:

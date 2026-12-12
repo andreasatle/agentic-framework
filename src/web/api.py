@@ -4,7 +4,7 @@ import logging
 import os
 from io import BytesIO
 from fastapi import FastAPI, HTTPException, Request, Depends
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import markdown
@@ -45,6 +45,7 @@ from web.schemas import (
 from web.security import require_admin, security
 from web.projects import PROJECTS, TOYS, get_project
 from web.tutorials import ESSAYS, TUTORIALS
+from web.search import Search
 from web import seo
 from document_writer.domain.intent.types import IntentEnvelope
 
@@ -935,6 +936,31 @@ async def get_blog_index(request: Request, format: str = "html"):
         for p in posts
     ]
     return result
+
+
+SEARCH = Search.site()
+
+
+@app.get("/search", response_class=HTMLResponse)
+def search(request: Request, q: str = "", format: str = "html"):
+    """Search the site's writing by passage (web/search.py). Synchronous, so FastAPI runs it in a thread: the first
+    search builds the index."""
+    hits = SEARCH.find(q[:200])
+    if format == "json":
+        return JSONResponse([
+            {
+                "title": h.passage.document.title,
+                "kind": h.passage.document.kind,
+                "section": h.passage.section,
+                "link": h.passage.link,
+                "text": h.passage.text,
+            }
+            for h in hits
+        ])
+    return templates.TemplateResponse(
+        "search.html",
+        {"request": request, "query": q, "hits": hits, "semantic": SEARCH.semantic, "include_drafts": False},
+    )
 
 
 @app.get("/blog/{post_id}", response_class=HTMLResponse)

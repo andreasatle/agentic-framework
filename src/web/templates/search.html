@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% set section = "blog" %}
+{% block title %}{% if query %}{{ query }} · {% endif %}Search · Andreas Atle{% endblock %}
+{% block description %}Search everything written on atle.dev: the AgentSwarm tutorials and guides, the essays, and the blog posts.{% endblock %}
+
+{% block content %}
+<style>
+  .search-form { display: flex; gap: 10px; margin: 0 0 8px; }
+  .search-form input { flex: 1; font: inherit; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: inherit; }
+  .search-form button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: inherit; cursor: pointer; }
+  .hits { list-style: none; margin: 28px 0 0; padding: 0; }
+  .hit { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .hit h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .hit .where { margin: 0 0 6px; font-size: 13px; color: var(--text-3); }
+  .hit p.excerpt { margin: 0; color: var(--text-2); }
+  .hit mark { background: none; color: inherit; font-weight: 600; text-decoration: underline; }
+</style>
+<section class="page-hero">
+  <div class="wrap narrow">
+    <div class="breadcrumb"><a href="/">atle.dev</a> / <a href="/blog">writing</a> / search</div>
+    <h1>Search</h1>
+    <p class="lede">The AgentSwarm documents, the essays and the blog posts, searched by passage.</p>
+  </div>
+</section>
+
+<section class="section" style="padding-top:32px">
+  <div class="wrap narrow">
+    <form class="search-form" action="/search" method="get" role="search">
+      <input type="search" name="q" value="{{ query }}" placeholder="e.g. how do sparse autoencoders find features" aria-label="Search the writing" autofocus>
+      <button type="submit">Search</button>
+    </form>
+    <p class="muted" style="font-size:13px">{% if semantic %}Matched by words and by meaning.{% else %}Matched by words.{% endif %} A result opens the page at its passage.</p>
+    {% if query %}
+      {% if hits %}
+        <ol class="hits">
+          {% for hit in hits %}
+            <li class="hit">
+              <h3><a href="{{ hit.passage.link }}">{{ hit.passage.document.title }}</a></h3>
+              <p class="where">{{ hit.passage.document.kind }} · {{ hit.passage.document.date }}{% if hit.passage.section %} · {{ hit.passage.section }}{% endif %}</p>
+              <p class="excerpt">{{ hit.excerpt | safe }}</p>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p style="margin-top:28px">Nothing found for “{{ query }}”.</p>
+      {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
