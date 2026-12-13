@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/ai-roi.html",
+  "title": "Getting Real Returns from AI: A Tutorial for Business Leaders",
+  "date": "2026-12-13",
+  "summary": "For a manager at a mid-size company deciding how to invest in AI, without the vendor claims: what the evidence says about actual returns (most pilots show no measurable effect on profit), what field experiments show about productivity (large but uneven gains, biggest for less experienced staff), what a company needs in place (data, processes, skills, governance), how to measure ROI against a baseline, why pilots fail to scale, governance and risk with NIST's framework, and how to choose where to invest; from 7 sources, every cited statement checked (85% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/prompt-engineering.html",
   "title": "Prompt Engineering: A Tutorial on How It Evolved, What the Evidence Supports, and Where It Breaks",
   "date": "2026-12-12",
