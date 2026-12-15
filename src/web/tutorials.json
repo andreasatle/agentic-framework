@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/rl-agentic.html",
+  "title": "What Gets Learned in Agentic Systems: A Tutorial on Reinforcement Learning for Weights, Statistics, Memory and Prompts",
+  "date": "2026-12-15",
+  "summary": "For an AI practitioner who builds with LLMs and agents, knows the basics of machine learning, but has not studied reinforcement learning: 1. What reinforcement learning means once there is an agent; 2. Learning weights from preferences: reward models, PPO and DPO; 3. Learning weights from verifiable rewards: GRPO, reasoning models and agents trained end to end; 4. Learning statistics: bandits and model routers; 5. Learning text memory: Reflexion and verbal reinforcement; 6. Learning prompts: DSPy and OPRO as search; 7. How each approach overfits or fails; 8. The approaches side by side; 9. Summary and questions to check your understanding; from 10 sources, every cited statement checked (55% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/ai-roi.html",
   "title": "Getting Real Returns from AI: A Tutorial for Business Leaders",
   "date": "2026-12-13",
