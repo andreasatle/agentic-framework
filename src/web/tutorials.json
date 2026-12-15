@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/agentic-misalignment.html",
+  "title": "Agentic Misalignment: Deception, Manipulation and Hidden Communication in Large Language Model Agents",
+  "date": "2026-12-15",
+  "summary": "For an AI practitioner who builds with LLMs and agents but has not followed AI safety research: what agentic misalignment is and why it matters to builders; what lab evaluations have shown: agents as insider threats; alignment faking and sleeper agents: can deception survive training?; the speculative case: a superintelligence that talks its way out; hidden channels: steganography and secret collusion; multi-agent risks: what is identified, shown and argued; detecting and preventing: monitoring, control, logging, permissions, paraphrasing; comparing the approaches side by side; from 6 sources, every cited statement checked (90% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/rl-agentic.html",
   "title": "What Gets Learned in Agentic Systems: A Tutorial on Reinforcement Learning for Weights, Statistics, Memory and Prompts",
   "date": "2026-12-15",
