@@ -31,6 +31,7 @@ class RunPage:
     TITLE = re.compile(r"<h1[^>]*>(.*?)</h1>|<title>(.*?)</title>", re.S)
     REFERENCE = re.compile(r"^\[\^\d+\]:", re.M)
     LEFT_OUT = ("references", "summary")
+    NUMBER = re.compile(r"^\d+\.\s+")
 
     def __init__(self, run: Path) -> None:
         self.run = run
@@ -50,11 +51,10 @@ class RunPage:
     def summary(self) -> str:
         reader = self.NOTE.search(self.page)
         audit = self.AUDIT.search(self.page)
-        sections = [
-            self.text(s)
-            for s in self.SECTION.findall(self.page)
-            if not self.text(s).lower().startswith(self.LEFT_OUT)
-        ]
+        headings = [
+            self.NUMBER.sub("", self.text(s)) for s in self.SECTION.findall(self.page)
+        ]  # "1. What"
+        sections = [s for s in headings if not s.lower().startswith(self.LEFT_OUT)]
         topics = "; ".join(s[0].lower() + s[1:] for s in sections)
         sources = len(self.REFERENCE.findall(self.document))
         checked = (
