@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/seo-small-sites.html",
+  "title": "Search Engine Optimization in 2026 for a Small Personal or Technical Website: A Developer's Tutorial",
+  "date": "2026-12-16",
+  "summary": "For a developer who runs their own personal or technical website and is not a search engine optimization specialist: what SEO is, and how to tell good evidence from noise; how Google finds, stores and ranks a page: crawling, indexing, serving; technical basics: robots.txt, sitemaps, canonical URLs and redirects; checking that your pages are indexed: Search Console and the site: search; titles, headings, meta descriptions and snippets: what Google actually uses; structured data: what it is, which types matter, how to validate it; page speed and Core Web Vitals; links and content quality: crawlable links, anchor text, helpful content, E-E-A-T and spam; aI search: what changes for being found and cited, and which crawlers to allow; common SEO myths: what Google says versus what the industry claims; side by side: comparing the main levers and the main search surfaces; from 10 sources, every cited statement checked (60% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/agentic-misalignment.html",
   "title": "Agentic Misalignment: Deception, Manipulation and Hidden Communication in Large Language Model Agents",
   "date": "2026-12-15",

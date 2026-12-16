@@ -1,0 +1,446 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Search Engine Optimization in 2026 for a Small Personal or Technical Website: A Developer&#x27;s Tutorial</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Search Engine Optimization in 2026 for a Small Personal or Technical Website: A Developer&#x27;s Tutorial</h1>
+<p class="note">Written by AgentSwarm on 16 December 2026 for a developer who runs their own personal or technical website and is not a search engine optimization specialist, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 60% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>What SEO is, and how to tell good evidence from noise</h2>
+<p>Search Engine Optimization (SEO) means making your pages easier for a fully automated system to find, understand and present, and it is not a way of buying rank<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Google says it doesn't accept payment to crawl a site more frequently or to rank it higher, and it doesn't guarantee that it will crawl, index, or serve your page, even if the page follows Google Search Essentials<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>This tutorial uses three evidence tiers, and every section labels which tier a claim comes from.
+Tier 1 is Google's own Search Central and Search Console documentation, which is authoritative about Google only<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Tier 2 is industry or vendor material, such as the dev.to article, which is secondary and labelled as such<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Tier 3 is hypothesis or advice with no source support, which this tutorial marks explicitly or avoids.</p>
+<p>A small personal or technical site realistically needs crawlable pages, a correct robots.txt, canonical and redirect hygiene, Search Console checks, and descriptive titles and links.
+Structured data is an optional extra that the dev.to article presents as a rich results lever rather than a requirement for AI citations<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Core Web Vitals are user experience metrics that Google's documentation describes as part of page experience, so they are worth understanding but are not a magic ranking switch<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+AI crawler controls matter only if you want AI services to use your content, and the OpenAI crawler descriptions come from a vendor glossary rather than OpenAI's own documentation<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<h2>How Google finds, stores and ranks a page: crawling, indexing, serving</h2>
+<p>Google Search works in three stages, and not every page passes through all of them<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The stages are crawling (downloading content), indexing (analysing it and storing information) and serving search results (returning relevant information for a query)<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Google does not guarantee any stage, even if a page follows Google Search Essentials<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Crawling starts with URL discovery, because there is no central registry of web pages<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Googlebot is the fetching program; Google discovers pages through links from known pages, and most pages in results are not manually submitted<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Crawlers download text, images and video, but robots.txt rules and login requirements can prevent access<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+During crawling, Google renders the page using a recent Chrome version, running JavaScript so it can see content loaded by scripts<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Indexing analyses text, images and video and stores information in the Google index, a large database<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Serving is where ranking happens: Google's ranking systems select and order results relevant to the query, with results and positions also varying by search history, location and other variables<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+These primary Google sources describe stages, relevance and eligibility, but do not disclose an exact ranking formula or weights<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>A reusable mental model is three questions: can it be fetched, can it be understood, and is it worth showing for this query?</p>
+<p>Consider a new post at /blog/fetch-api-errors, linked from the blog index page.
+In crawling, Googlebot may discover the post through that link, fetch it and render its JavaScript<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In indexing, Google processes the post and may store it in the index<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Use Search Console's URL Inspection tool to check this URL's index status<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+In serving, think of a search about fetch errors versus an unrelated topic: Google selects results relevant to each query, so indexing the post guarantees neither appearance nor position<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>Technical basics: robots.txt, sitemaps, canonical URLs and redirects</h2>
+<p>Google's documentation describes robots.txt as a plain text file at the site root, so for www.example.com it lives at www.example.com/robots.txt<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+It follows the Robots Exclusion Standard and holds rules that block or allow a crawler, for all crawlers or a named one, access to a path on the host where it is hosted<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Everything is implicitly allowed unless you specify otherwise, and lines that match no supported rule are ignored<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<pre><code class="language-text">User-agent: *
+Disallow: /drafts/
+
+Sitemap: https://www.example.com/sitemap.xml
+</code></pre>
+<p>This file applies to every crawler, blocks paths under /drafts/, and names the sitemap with a full URL<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+If you use a host such as Wix or Blogger, you might not be able to edit robots.txt and may instead get a search settings page<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Robots.txt controls crawling, but it does not guarantee that a URL stays out of the index, because Google can index a blocked URL it learns about from links<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+To keep a page out of the index, remove the robots.txt block and use a noindex directive<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>A sitemap is a list of URLs you submit so Google can discover pages, and the in-depth guide names it as one discovery route<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The sources show two ways to point Google at one: a sitemap line in robots.txt, and submission through the Sitemaps report, which feeds the sitemap filter of the Page indexing report<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The sources do not cover sitemap file formats or how Google weighs entries.</p>
+<p>A canonical URL is the one URL Google treats as representative of a set of duplicate pages, and the Page indexing report marks the other copies as duplicate or alternate<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The report has two duplicate statuses: Duplicate without user-selected canonical, where Google chooses the canonical itself, and Duplicate, Google chose different canonical than user, where Google's choice differs from yours<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The report says not indexing duplicates is working as intended, and URL Inspection shows which URL Google considers canonical<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The sources do not explain how to declare a canonical in markup.
+For redirects, the Page with redirect status means a redirecting URL is not indexed while its target may or may not be, and the report lists redirect errors for long chains, loops and bad URLs<sup id="fnref11:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+For a moved page, the report recommends a 3xx redirect, and the sources name a 301 for moved pages but cover no other codes<sup id="fnref12:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<ul>
+<li>Put robots.txt at the site root and confirm it loads in a private browsing window<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</li>
+<li>Do not rely on robots.txt to keep pages out of the index; use noindex on pages you want excluded<sup id="fnref18:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>List your important URLs in a sitemap and reference it from robots.txt<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</li>
+<li>Make every important page reachable through normal links from the homepage<sup id="fnref19:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>When a page moves, return a 301 redirect rather than leaving a 404, and avoid redirect chains and loops<sup id="fnref20:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>Check Google's chosen canonical for key pages with URL Inspection<sup id="fnref21:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+</ul>
+<h2>Checking that your pages are indexed: Search Console and the site: search</h2>
+<p>Google’s documentation (primary evidence) says the Page indexing report shows which pages Google can find and index, and why others are not indexed<sup id="fnref13:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Under 500 pages, you probably do not need it: first try <code>site:example.com</code>, topic terms (<code>site:example.com iguanas</code>), and an exact URL (<code>site:https://example.com/post</code>)<sup id="fnref14:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+“Crawled - currently not indexed” is common, not necessarily a bug: Google does not index everything<sup id="fnref15:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The report groups URLs as Indexed or Not indexed; its “Why pages aren’t indexed” table lists reasons and a Source column identifying Google or Website<sup id="fnref16:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Generally, only Website issues are yours to fix<sup id="fnref17:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<table>
+<thead>
+<tr>
+<th>Reason</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blocked by robots.txt</td>
+<td>Remove unintended blocks; blocking does not guarantee exclusion from indexing<sup id="fnref26:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+<tr>
+<td>Marked noindex</td>
+<td>Remove the tag/header if indexing is wanted<sup id="fnref27:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+<tr>
+<td>Redirect error</td>
+<td>Check chains and loops<sup id="fnref28:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+<tr>
+<td>Not found (404)</td>
+<td>Fix linked/sitemap URLs; redirect moved pages<sup id="fnref29:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+<tr>
+<td>Soft 404: “not found” message without HTTP 404</td>
+<td>Return 404 for missing pages; otherwise add information<sup id="fnref30:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+<tr>
+<td>Server error (5xx)</td>
+<td>Check hosting and firewall blocks<sup id="fnref31:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+<tr>
+<td>Duplicate; different canonical</td>
+<td>Inspect Google’s canonical: the URL treated as the representative copy<sup id="fnref32:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>If missing, check links or sitemap inclusion; separately, use URL Inspection’s Request indexing action to ask Google to try indexing the page<sup id="fnref22:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>If not indexed, inspect an example with URL Inspection; leave intentional exclusions alone<sup id="fnref23:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>After fixing every instance, open that issue’s details and click Validate fix to ask Google to check the fixes<sup id="fnref24:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>Use Share on the issue details page to share that issue and its validation history only<sup id="fnref25:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+</ul>
+<h2>Titles, headings, meta descriptions and snippets: what Google actually uses</h2>
+<p>A snippet is the description or summary part of a search result, the short text that previews the page under its title<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Google says it primarily uses the content on the page to generate snippets automatically, tailored to each query, so the same page can show different snippets for different searches<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Google uses the meta description element only when it might give users a more accurate description than content taken from the page, and it cannot manually change snippets for individual sites<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>To prevent a snippet, add the nosnippet meta tag to the page<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+To set a maximum snippet length, add the max-snippet meta tag with a number<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+To hide part of a page from snippets, put the data-nosnippet attribute on the HTML element that wraps that part<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The source names these controls but does not describe their trade-offs<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The tutorial's own reasoning, not stated in the source, is that a blocked or capped snippet gives users less to judge before they click, and a short cap may cut off the text that best matches a query; treat this as an inference to test, not as Google's guidance.</p>
+<p>A good meta description is a short, relevant summary of what the page is about, written to persuade a user that the page is what they want<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Give each page its own description, and use a site-level description on the home page and aggregation pages<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Include facts such as author or date where they apply, and avoid long strings of keywords<sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The sources give no guidance on writing titles or headings, so this section cannot say what Google uses for them.</p>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weak: keyword list</td>
+<td>Blog, tech, posts, javascript, web, tips<sup id="fnref16:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>Helpful (illustration only; author and date invented by the tutorial)</td>
+<td>Notes on fixing slow Largest Contentful Paint in a static site, with image sizing examples, by Ana Lee, March 2026</td>
+</tr>
+</tbody>
+</table>
+<p>Google says a keyword list does not give users a clear idea of the page<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The helpful example, which the tutorial invented, summarises the page and adds author and date, which Google suggests for blog postings<sup id="fnref12:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The meta description is not presented as a ranking lever in this documentation; it is described only as a possible source of snippet text<sup id="fnref13:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<h2>Structured data: what it is, which types matter, how to validate it</h2>
+<p>Structured data is machine-readable markup that states what a page is, using the schema.org vocabulary, the shared set of type and property names that search engines understand<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup><sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+It is usually written as JSON-LD (JavaScript Object Notation for Linked Data), a block of JSON in a script element that holds the declared type and property values for the page<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A rich result is an enhanced presentation of a result in Google Search, such as one showing a date or breadcrumb, which the markup can make eligible<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+It works because it removes guesswork: Google can read a declared property, such as an article's author, instead of inferring it from surrounding text<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+It does not make a page rank higher, and it does not guarantee that a rich result appears<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Tier two, a secondary report: the dev.to article says Google's structured data gallery lists 25 supported rich result features, and that FAQPage and HowTo are not among them<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+This is the article's reading of Google's gallery, not a check of that page, and it warns that the actual appearance in search results might be different<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Article and breadcrumb markup plausibly fit a personal or technical site, since the article uses them for editorial and deep pages<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The sources do not show that a documentation site or portfolio will gain rich results from them.</p>
+<pre><code class="language-json">{
+  &quot;@context&quot;: &quot;https://schema.org&quot;,
+  &quot;@type&quot;: &quot;Article&quot;,
+  &quot;headline&quot;: &quot;Structured data in 2026&quot;,
+  &quot;datePublished&quot;: &quot;2026-07-22&quot;,
+  &quot;author&quot;: { &quot;@type&quot;: &quot;Person&quot;, &quot;name&quot;: &quot;Author Name&quot;, &quot;url&quot;: &quot;https://example.com/about/&quot; }
+}
+</code></pre>
+<p>The author url links the byline to a page describing the person<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Tier two, a secondary report of Google's structured data guidelines: the dev.to article says the markup must match what a human sees on the page, and that Google's guidelines treat mismatched markup as a violation<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Tier one, Google's documentation: Google recommends starting with the Rich Results Test, the official Google tool that shows which rich results can be generated for a page and previews how they can look in Google Search<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The Schema Markup Validator checks all schema.org markup without Google-specific warnings, so it is a generic check rather than a Google check<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Google removed Google-specific validation from the old Structured Data Testing Tool and moved the tool to the Schema Markup Validator<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The sources say little about Search Console structured data reports, so check their details in Google's Search Console help.</p>
+<p>Tier two, a secondary quotation: the dev.to article quotes Google's generative AI optimization guide, updated 10 July 2026, as saying that structured data isn't required for generative AI search<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The same guidance still recommends structured data for rich results eligibility<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Shipping schema to earn AI citations is an industry habit, and the sources offer no evidence that such markup earns citations<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<h2>Page speed and Core Web Vitals</h2>
+<p>Core Web Vitals are a set of metrics that measure real-world user experience for loading performance, interactivity and visual stability of a page<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Real-world means they reflect how actual visitors experience your pages, not a lab test on your own machine<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<ul>
+<li>Largest Contentful Paint (LCP) measures loading; good is LCP within the first 2.5 seconds of the page starting to load<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Interaction to Next Paint (INP) measures responsiveness; good is an INP of less than 200 milliseconds<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Cumulative Layout Shift (CLS) measures visual stability; good is a CLS of less than 0.1<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+</ul>
+<p>Poor values on a small site usually have predictable causes; this is illustrative reasoning from how browsers work, not a sourced claim.
+A large hero image can delay LCP, a late-loading font or script can delay rendering and interaction, and images without declared dimensions can shift the layout when they arrive, raising CLS.</p>
+<p>Google highly recommends good Core Web Vitals for success with Search and a great user experience generally<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Google says this, along with other page experience aspects, aligns with what its core ranking systems seek to reward<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The source does not call them a dominant ranking factor, so treat them as one part of page experience, not a switch that moves rankings alone<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>To see your own data, check the Core Web Vitals report in Search Console, which shows how your pages perform<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The exact menu path to that report and its status labels are not covered by the sources, so check Search Console's help.
+Google also points to web.dev tools that measure LCP, INP and CLS<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Links and content quality: crawlable links, anchor text, helpful content, E-E-A-T and spam</h2>
+<p>Google uses links in two ways: to find new pages to crawl, and as a signal of how relevant a page is<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Google can generally only crawl a link that is an anchor element (&lt;a&gt;) with an href attribute, and most links in other formats are not parsed<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Elements that act as links only through script events are not reliably parsed, and the URL in the href must resolve to a real web address<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<pre><code class="language-html">&lt;!-- Recommended: Google can parse and follow this --&gt;
+&lt;a href=&quot;/blog/robots-txt-basics&quot;&gt;How robots.txt controls crawling&lt;/a&gt;
+
+&lt;!-- Not recommended: no href, so the link depends on a script event --&gt;
+&lt;span onclick=&quot;location.href='/blog/robots-txt-basics'&quot;&gt;robots.txt basics&lt;/span&gt;
+</code></pre>
+<p>The second form works for a person clicking, but Google cannot reliably extract the URL from it, so the page may never be discovered through that link<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+If JavaScript inserts anchor text, the URL Inspection Tool can confirm the text is present in the rendered HTML<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Anchor text, the visible text of a link, tells people and Google what the target page is about, so it should be descriptive, reasonably concise and relevant to both pages<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Generic and empty link text are listed as bad examples, and images used as links take their anchor text from the img alt attribute<sup id="fnref7:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Google's spam policies are its rules against manipulative tactics, and keyword stuffing, which means cramming keywords into content or anchor text, is a violation of them<sup id="fnref8:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>For a small site, every page you care about should be linked from at least one other page, with links placed in context, such as "see the section on robots.txt" rather than "click here"<sup id="fnref9:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Google says external links can help establish trustworthiness, for example when you cite sources<sup id="fnref10:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Nofollow is a rel attribute value on a link that asks Google not to treat the link as an endorsement, so Google says to reserve it for sources you do not trust rather than applying it to every external link<sup id="fnref11:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Trio Media, an agency, describes Google's August 2022 helpful content update as moving ranking focus from search-engine-first content to people-first content; this is an industry paraphrase, not the announcement itself<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+On that paraphrase, the update aimed to rank content written by people, for people, and to reduce low-quality content that ranked well but did not benefit users<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The provided sources do not give Google's full spam policy text, so the spam examples here are limited to keyword stuffing and scaled automated content as described by Trio Media<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<p>Trio Media says E-E-A-T stands for experience, expertise, authoritativeness and trust, and that these come from Google's Search Quality Rater Guidelines<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The Google pages provided for this section do not define E-E-A-T, and the sources say nothing about how it is scored or used.</p>
+<p>Google's in-depth guide says the vast majority of pages in its results are found automatically by crawlers rather than manually submitted, so your pages must be reachable through links and understandable<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The checklist below is practical advice drawn from this section, not a Google requirement.</p>
+<ul>
+<li>Write from first-hand experience: state what you built, measured or broke, and what you would check next time.</li>
+<li>Answer the question in the first paragraph, then give the detail<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+<li>Check every code sample and command before publishing.</li>
+<li>Show an author name and a date on each post.</li>
+<li>Link each post from at least one other page, using descriptive anchor text and real href links<sup id="fnref12:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</li>
+<li>Do not pad posts with repeated keywords, and do not publish generated text you have not checked<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+</ul>
+<h2>AI search: what changes for being found and cited, and which crawlers to allow</h2>
+<p>AI search is a search experience in which an AI system answers a question and cites or summarises web sources instead of listing ten blue links.
+So being retrievable (a crawler can fetch the page) and quotable (the text is readable in the page) matters more here.
+Answer Engine Optimization (AEO) and Generative Engine Optimization (GEO) are the names the industry uses for optimizing content for these answer-style experiences.
+Google's own position on those labels comes only from a secondary quotation, covered below.
+The evidence falls into three tiers, kept apart below: Google's documentation (tier 1), industry sources (tier 2) and unsupported hypotheses (tier 3).</p>
+<p>Tier 1, Google's own documentation, reaches this section only through Google's in-depth guide, which says Google downloads pages with automated crawlers and renders them<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+That guide also says Google does not guarantee that it will crawl, index or serve a page, even one that follows its Search Essentials<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The sources contain no direct Google page on generative AI search.</p>
+<p>Tier 2 is a dev.to article that quotes Google's generative AI optimization guide, last updated 10 July 2026; this is a secondary quotation, not Google's page<sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+As quoted there, structured data isn't required for generative AI search and no special schema.org markup is needed<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The same quotation says Google Search ignores llms.txt files and content chunking is not required<sup id="fnref18:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+It also says that, from Google Search's perspective, Answer Engine Optimization (AEO) and Generative Engine Optimization (GEO) are still SEO, since optimizing for generative AI search is optimizing for the search experience<sup id="fnref19:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A page must still be indexed and eligible to be shown in Google Search with a snippet to be used in these features<sup id="fnref20:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>OpenAI's crawlers are described in a Sorank glossary entry, a vendor source (tier 2) rather than OpenAI's own page, which points to OpenAI's official bot documentation as the authoritative list<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+GPTBot gathers content that may train OpenAI's foundation models, and disallowing it indicates content should not be used in training<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+OAI-SearchBot surfaces websites in ChatGPT search, and a site opted out of it will not be shown in ChatGPT search answers<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+ChatGPT-User is triggered when a person asks ChatGPT or a custom GPT to act on a specific page, so robots.txt rules may not apply to it<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+OAI-AdsBot validates pages that advertisers submit as ads on ChatGPT, and its data is said not to train OpenAI's models<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>The useful split is between crawlers for training (GPTBot), crawlers for search (OAI-SearchBot) and fetches triggered by a user (ChatGPT-User), and each is controlled by its own user-agent group in robots.txt<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Sorank says OpenAI systems may take around 24 hours to adjust after a robots.txt change<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<pre><code class="language-text"># Allow ChatGPT search, block OpenAI model training
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Disallow: /
+</code></pre>
+<p>This sketch follows the policy Sorank describes and should be checked against OpenAI's own bot documentation before use<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The provided sources contain no documentation for PerplexityBot, Google-Extended or AI Overviews internals.
+For these, the only general principle is that crawlers, where they exist, are controlled through robots.txt user-agent rules.
+Verify in each vendor's own documentation the exact user-agent token, its purpose, whether it is used for training or retrieval, and whether robots.txt controls it.</p>
+<ul>
+<li>Documented (tier 1): Google's account of crawling, rendering and the lack of any guarantee of indexing or serving<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Reported secondhand from Google (tier 2): structured data, llms.txt, chunking and the SEO framing of generative AI search, including AEO and GEO<sup id="fnref22:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Vendor claims (tier 2): what each OpenAI bot is for and how robots.txt applies to it<sup id="fnref11:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>Unknown: how AI Overviews select sources, how PerplexityBot and Google-Extended behave, and whether blocking a training crawler changes citation rates.</li>
+</ul>
+<h2>Common SEO myths: what Google says versus what the industry claims</h2>
+<p>Each myth below gives the claim, what Google's documentation says, the source tier and what to do.
+Tier 1 is Google's own Search Central documentation, Tier 2 is a secondary industry or vendor report, and Tier 3 is an unsupported hypothesis, of which this section has none.</p>
+<ul>
+<li>Claim: you can pay Google to crawl you faster or rank you higher. Google's documentation: Google does not accept payment to crawl a site more frequently or rank it higher. Source tier: Tier 1. What to do: ignore offers of paid crawling or ranking<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Claim: following Search Essentials guarantees that Google indexes your page. Google's documentation: Google does not guarantee that it will crawl, index or serve a page, even if the page follows Search Essentials. Source tier: Tier 1. What to do: treat Search Essentials as necessary but not sufficient, and check the Page indexing report for missing pages<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Claim: your meta description determines your snippet. Google's documentation: Google primarily creates snippets from page content and uses the meta description only when it describes the page more accurately. Source tier: Tier 1. What to do: write an accurate description for each important page, but expect most snippets to come from page content<sup id="fnref15:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</li>
+<li>Claim: structured data is needed to be cited by AI. Google's documentation: a dev.to report quotes Google's generative AI guide as saying structured data isn't required for generative AI search. Source tier: Tier 2 (dev.to report, not checked against the guide itself). What to do: keep structured data for rich results, and do not expect it to earn AI citations<sup id="fnref23:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Claim: llms.txt or special AI markup helps your site in Google. Google's documentation: a dev.to report quotes Google as saying Google Search ignores llms.txt files. Source tier: Tier 2 (dev.to report, not checked against the guide itself). What to do: skip llms.txt for Google, and decide only for other services you target<sup id="fnref24:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Claim: content must be chunked into small pieces for AI. Google's documentation: a dev.to report quotes Google as saying content chunking is not required. Source tier: Tier 2 (dev.to report, not checked against the guide itself). What to do: write at the length the subject needs<sup id="fnref25:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Claim: FAQPage and HowTo schema still produce rich results. Google's documentation: the sources contain no Google statement on FAQPage or HowTo. Source tier: Tier 2 (dev.to report of Google's gallery, which lists 25 supported features and omits both types). What to do: do not expect rich results from these types, and verify against the gallery before removing anything<sup id="fnref26:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Claim: Core Web Vitals are a switch that raises your ranking. Google's documentation: Google highly recommends good Core Web Vitals, and page experience aligns with what its core ranking systems seek to reward, but the sources show no promised ranking boost. Source tier: Tier 1. What to do: fix poor values as part of good user experience, not as a shortcut<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Claim: keyword stuffing and writing for search engines work. Google's documentation: Google's link best practices page names keyword stuffing as a spam policy violation. Source tier: Tier 1 for the spam point; the people-first advice is a Tier 2 Trio Media paraphrase of Google's helpful content update. What to do: write for the reader first, and do not add keywords to links or text to game rankings<sup id="fnref13:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref7:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+</ul>
+<h2>Side by side: comparing the main levers and the main search surfaces</h2>
+<p>Each row pairs a limitation with the lever's purpose; effort estimates are editorial judgments, not documented measurements.</p>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Limitation → purpose</th>
+<th>Effort estimate</th>
+<th>Google support</th>
+<th>Stage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>robots.txt</td>
+<td>Default access → path restrictions</td>
+<td>Low</td>
+<td>Primary: access rules</td>
+<td>Crawling<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>Sitemap</td>
+<td>Link-only discovery → URL list</td>
+<td>Low–medium</td>
+<td>Primary: discovery</td>
+<td>Crawling<sup id="fnref25:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>Canonical/redirects</td>
+<td>Duplicate URLs → one chosen URL, with redirects for moved pages</td>
+<td>Medium</td>
+<td>Primary: Page indexing report names duplicate, canonical and redirect statuses; sources go no deeper</td>
+<td>Indexing<sup id="fnref33:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Title/meta description</td>
+<td>Scattered content → concise summary</td>
+<td>Low</td>
+<td>Primary: descriptions; titles uncovered</td>
+<td>Presentation<sup id="fnref17:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>Structured data</td>
+<td>Ordinary results → rich-result possibilities</td>
+<td>Medium</td>
+<td>Primary: testing</td>
+<td>Presentation<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Core Web Vitals</td>
+<td>Fetched page → usable experience</td>
+<td>Medium–high</td>
+<td>Primary: recommended; ranking alignment</td>
+<td>Serving<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Internal links</td>
+<td>Isolated pages → discovery and context</td>
+<td>Low</td>
+<td>Primary: discovery; relevance</td>
+<td>Crawling; serving<sup id="fnref14:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+<tr>
+<td>Content quality</td>
+<td>Generic answers → distinctive experience</td>
+<td>High</td>
+<td>Secondary Google quotation</td>
+<td>Serving<sup id="fnref27:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>Discovery</th>
+<th>Crawler/control</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Classic Google</td>
+<td>Links; sitemaps</td>
+<td>Googlebot; robots.txt</td>
+<td>Primary Google documentation<sup id="fnref26:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref11:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>Google AI features</td>
+<td>Search-index retrieval</td>
+<td>Not covered by sources</td>
+<td>Secondary Google quotation<sup id="fnref28:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+<tr>
+<td>ChatGPT search</td>
+<td>Search crawling</td>
+<td>OAI-SearchBot; robots.txt</td>
+<td>Sorank vendor glossary<sup id="fnref12:4"><a class="footnote-ref" href="#fn:4">4</a></sup></td>
+</tr>
+<tr>
+<td>Perplexity</td>
+<td>Not covered by sources</td>
+<td>Not covered by sources</td>
+<td>Not covered by sources</td>
+</tr>
+</tbody>
+</table>
+<h2>Summary and self-check questions</h2>
+<p>Six principles carry the tutorial: Google works in three stages, and a page can drop out at any of them<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Robots.txt controls crawling, not indexing<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Google builds snippets mainly from page content<sup id="fnref14:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Core Web Vitals are recommended, not a guaranteed ranking switch<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Structured data is a rich results lever, not an AI citation lever<sup id="fnref21:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Crawler rules are set per user agent<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<ul>
+<li>Name the three stages of Google Search and where a page can drop out (see the section on how Google finds, stores and ranks a page).</li>
+<li>Explain what robots.txt does and does not control (see the section on technical basics).</li>
+<li>State what Google uses to build a snippet, and when it uses the meta description (see the section on titles, headings and snippets).</li>
+<li>Say which validator to use for Google rich results and which for generic schema.org checks (see the section on structured data).</li>
+<li>Give the good thresholds for Largest Contentful Paint, Interaction to Next Paint and Cumulative Layout Shift (see the section on page speed).</li>
+<li>Explain why a link that works only through a JavaScript click handler is a problem (see the section on links and content quality).</li>
+<li>Write the robots.txt rules that allow search crawlers but block training crawlers (see the section on AI search).</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Google for Developers (n.d.). <a href="https://developers.google.com/search/docs/fundamentals/how-search-works"><em>In-Depth Guide to How Google Search Works | Google Search Central | Documentation</em></a>. developers.google.com (official).&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Shukla, M. (2026). <a href="https://dev.to/mr_manushukla/structured-data-in-2026-25-rich-result-types-and-why-schema-earns-no-ai-citations-1pni"><em>Structured data in 2026: 25 rich result types, and why schema earns no AI citations</em></a>. dev.to (blog).&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Google for Developers (n.d.). <a href="https://developers.google.com/search/docs/appearance/core-web-vitals"><em>Understanding Core Web Vitals and Google search results | Google Search Central | Documentation</em></a>. developers.google.com (official).&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>sorank.com (2026). <a href="https://www.sorank.com/glossary-geo-seo/openai-crawlers"><em>OpenAI Crawlers: GPTBot, OAI-SearchBot and ChatGPT-User Explained in 2027</em></a>. sorank.com (commercial).&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>support.google.com (n.d.). <a href="https://support.google.com/webmasters/answer/7440203?hl=en"><em>Page indexing report</em></a>. support.google.com (official).&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref30:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref31:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref32:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref33:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Google for Developers (n.d.). <a href="https://developers.google.com/search/docs/crawling-indexing/robots/create-robots-txt"><em>Create and Submit a robots.txt File | Google Crawling Infrastructure | Crawling infrastructure</em></a>. developers.google.com (official).&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Google for Developers (n.d.). <a href="https://developers.google.com/search/docs/appearance/snippet"><em>How to Write Meta Descriptions | Google Search Central | Documentation</em></a>. developers.google.com (official).&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Google for Developers (n.d.). <a href="https://developers.google.com/search/docs/appearance/structured-data"><em>Schema Markup Testing Tool | Google Search Central</em></a>. developers.google.com (official).&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Google for Developers (n.d.). <a href="https://developers.google.com/search/docs/crawling-indexing/links-crawlable?amp%3Bhl=zh-tw"><em>SEO Link Best Practices for Google | Google Search Central | Documentation</em></a>. developers.google.com (official).&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Mossman, C. (2024). <a href="https://trio-media.co.uk/writing-people-first-content"><em>Writing People First Content</em></a>. trio-media.co.uk (commercial).&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
