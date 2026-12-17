@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/llm-inside.html",
+  "title": "How a Large Language Model Works Inside: From Text In to Text Out",
+  "date": "2026-12-17",
+  "summary": "For an AI practitioner who uses language models but has never seen how they work inside; comfortable with basic linear algebra: the Big Picture: Text In, Text Out; step 1: Splitting Text into Tokens; step 2: Embeddings and Positional Information; step 3: Attention and Multi-Head Attention; step 4: Inside a Transformer Block; step 5: Next-Token Prediction and Training; step 6: The KV Cache and Fast Generation; step 7: Turning Logits into Text: Sampling; worked Example: One Prompt, End to End; side by Side: Comparing the Main Approaches; from 9 sources, every cited statement checked (65% of a sampled audit fully supported).",
+  "chapter": 10
+ },
+ {
   "href": "/static/agentswarm/model-map.html",
   "title": "A Map of AI Model Kinds in 2026: What Each Takes In and Produces, and What Runs on a 24 GB Machine",
   "date": "2026-12-16",
