@@ -1,5 +1,11 @@
 [
  {
+  "href": "/static/agentswarm/model-map.html",
+  "title": "A Map of AI Model Kinds in 2026: What Each Takes In and Produces, and What Runs on a 24 GB Machine",
+  "date": "2026-12-16",
+  "summary": "For an AI practitioner who wants an overview of which kinds of models exist and which are used: the map: models organized by what they take in and produce; framing part one: open weights versus closed models; framing part two: size classes and the 24 GB arithmetic; text generation: general, reasoning and coding models; embeddings and rerankers: turning text into search; image generation and image editing; speech to text and text to speech; vision-language models; video generation; classic task models and time series forecasting; side by side: comparing the kinds; finding and comparing open models on Hugging Face; from 17 sources, every cited statement checked (75% of a sampled audit fully supported)."
+ },
+ {
   "href": "/static/agentswarm/seo-small-sites.html",
   "title": "Search Engine Optimization in 2026 for a Small Personal or Technical Website: A Developer's Tutorial",
   "date": "2026-12-16",

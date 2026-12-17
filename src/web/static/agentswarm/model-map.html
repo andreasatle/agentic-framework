@@ -1,0 +1,394 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A Map of AI Model Kinds in 2026: What Each Takes In and Produces, and What Runs on a 24 GB Machine</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>A Map of AI Model Kinds in 2026: What Each Takes In and Produces, and What Runs on a 24 GB Machine</h1>
+<p class="note">Written by AgentSwarm on 16 December 2026 for an AI practitioner who wants an overview of which kinds of models exist and which are used, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 75% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>The map: models organized by what they take in and produce</h2>
+<p>A practitioner choosing a model can organize the field by what the model takes in and what it produces, because that pair is the most practical way to tell the kinds of models apart.
+A foundation model is a model trained on broad data, generally using self-supervision (a training signal derived from the data itself, such as predicting a masked word), that can be adapted to many downstream tasks<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A token is the unit a model reads and writes, such as a piece of text, an image patch or a chunk of audio.
+The Transformer architecture underpins most foundation models to date, and similar Transformer-based sequence modeling is now applied to text, images and speech<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The kinds previewed here are text to text (text generation), text to vectors (embeddings and rerankers), text and image to image (image generation and editing), audio to text (speech to text), text to audio (text to speech), image and text to text (vision-language models), text and image to video (video generation), image to labels, boxes or masks (classic task models), and numbers to numbers (time series forecasting)<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Output size drives cost and latency, since a model that emits a long token sequence or a dense video does more work per request than one that emits a label or a vector.
+For each kind, this document asks whether it is open-weight or closed, how large it is, and whether it fits on a 24 GB GPU.</p>
+<h2>Framing part one: open weights versus closed models</h2>
+<p>The main difference is who controls the model and how it is accessed<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+An open-weight model makes its trained parameters available for download under the model's license or terms, while a closed model keeps them proprietary and is typically reached through hosted products or APIs<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+'Frontier' describes capability, while 'closed' describes access, so the terms are related but not identical<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Open weights do not automatically make a model open source, which also requires source code and data information<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+All Qwen3 models are publicly accessible under Apache 2.0<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The Llama 2 models were released to the general public for research and commercial use, but the source does not detail the community license terms<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Open weights let an organization control where and how the model runs and keep a specific release, whereas closed-model users depend on the provider's available versions and lifecycle policies<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Self-hosting makes the user responsible for inference, scaling, monitoring and availability<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Open-weight models handle routine workloads such as summarization, extraction, code generation and structured processing competitively<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Leading proprietary frontier models often perform strongly on difficult multi-step reasoning, although results vary by model and benchmark<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A secondary report, a codeconductor.ai blog, relays Stanford's 2026 AI Index figures from the Arena Leaderboard: as of March 2026 the top closed-weight model scored 1,503 and the top open-weight model 1,454, a gap of about 3.4%<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+These are two snapshots relayed in a blog, not a league table.
+The source presents a hybrid approach as one option, and the right mix depends on the workload, infrastructure, data requirements and need for customization<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Framing part two: size classes and the 24 GB arithmetic</h2>
+<p>Models come in size classes, and the class predicts where a model can run.
+The Qwen3 family includes six dense models, from Qwen3-0.6B to Qwen3-32B<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+A single 24 GB card is the practical floor for serious local inference, which places the 20B to 35B class on one consumer GPU<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Frontier models run to hundreds of billions of parameters and are often Mixture-of-Experts (MoE) designs<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>An MoE model routes each token to a few of many expert sub-networks, so its total parameter count \(P_{\text{total}}\) and its activated parameter count \(P_{\text{active}}\) differ<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The Qwen3 flagship has 235 billion total parameters and 22 billion activated per token<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Speed follows the active count, but memory follows the total, because every expert stays resident even when only a few route per token<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The memory for the weights follows from a general rule: with \(P = P_{\text{total}}\) the total parameter count (the active count does not enter this formula) and \(b\) the bytes stored per parameter, the weights take \(M = P \times b\) bytes.
+At 16-bit \(b \approx 2\), at 8-bit \(b \approx 1\), and at 4-bit \(b \approx 0.5\), which is byte arithmetic rather than a source figure.
+For a 32B model, \(P = 32 \times 10^9\), so the idealized rule gives about 64 GB at 16-bit, 32 GB at 8-bit, and 16 GB at 4-bit.
+At Q4_K_M, a common home-inference default, each parameter costs roughly 0.58 bytes<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Using that reported figure, a 32B model at Q4_K_M needs about 18 to 20 GB for weights, plus 1 to 2 GB for the KV cache and runtime, so it fits in 24 GB only with a short context<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Weights are not the whole bill, because inference also needs the key-value (KV) cache, which grows with context length, plus runtime overhead<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Quantization stores each weight at lower precision, which shrinks \(b\) and the weight memory<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The guide calls Q4_K_M the standard balance of quality and footprint, and says Q5_K_M and Q6_K raise quality at a memory cost<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Its 2026 advice is that 20B to 35B-class models fit better than squeezing a 70B quant onto the card<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The weight formula and byte counts are general arithmetic, while the 0.58-byte figure, the 18 to 20 GB estimate and the 1 to 2 GB overhead are the guide's reported figures.</p>
+<h2>Text generation: general, reasoning and coding models</h2>
+<p>A text generation model predicts the next token given the tokens before it, and repeated prediction produces a whole text.
+A token is a unit of text, such as a word or part of a word, that the model reads and writes.
+Llama 2 describes its base models as auto-regressive transformers, meaning they predict each token from the tokens before it, pretrained on self-supervised data, meaning data whose labels come from the text itself<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+A base model becomes a chat model in further stages.
+In supervised fine-tuning, the model is trained on example prompts and answers, and the loss is applied only to answer tokens, so the model learns to produce answers rather than to reproduce prompts<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Reinforcement learning from human feedback then tunes the model toward answers people prefer, using a reward model, a network that scores a response so that the chat model can be tuned toward higher-scoring answers<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Text generation models are used for assistants, summarization, extraction, code completion and agents.
+Qwen3's evaluations cover code generation, mathematical reasoning and agent tasks<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>Reasoning models spend extra tokens on a step-by-step thinking phase before they answer.
+Qwen3 combines a thinking mode, for complex multi-step reasoning, and a non-thinking mode, for rapid responses, in one model<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Its thinking budget caps the thinking length, and when the cap is reached the model answers from the reasoning so far<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The report states that performance rises as the thinking budget grows<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Qwen3 is released under Apache 2.0, with dense models from 0.6 to 32 billion parameters and two Mixture-of-Experts models<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Llama 2 was released to the general public for research and commercial use, with pretrained and chat models at 7, 13 and 70 billion parameters<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Closed models named in the sources include GPT-4o and Gemini 2.5-Pro, used as comparators in the Qwen3 report<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>A July 2026 article names Qwen3.6-27B, Qwen3.6-35B-A3B, Gemma 4 26B, Mistral Small 3.2 24B, gpt-oss-20b and DeepSeek-R1-Distill-Qwen-32B as models that fit a single 24 GB card<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+At Q4_K_M quantization the article estimates each parameter costs roughly 0.58 bytes, so a 32B model needs about 18 to 20 GB for weights alone<sup id="fnref11:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Qwen3.6-27B needs roughly 16 GB, and Mistral Small 3.2 24B roughly 14 GB<sup id="fnref12:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The article says Q8_0 and BF16 rarely fit a 30B model on one card<sup id="fnref13:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Frontier open models such as GLM-5.2 and Kimi K2.7 are server-class and do not run on one 24 GB card<sup id="fnref14:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+These memory figures are the article's own estimates, and the article dates from 2026, while the Qwen3 report dates from 2025 and the Llama 2 paper from 2023<sup id="fnref15:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref11:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>Embeddings and rerankers: turning text into search</h2>
+<p>An embedding model takes a piece of text and produces a fixed-length vector of numbers, so that texts with similar meaning land at nearby points<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Closeness between vectors is commonly measured by cosine similarity, the cosine of the angle between vectors \(u\) and \(v\): \(\cos(u,v)=\frac{u\cdot v}{\lVert u\rVert\,\lVert v\rVert}\), where \(u\cdot v\) is the dot product and \(\lVert\cdot\rVert\) is vector length<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Document vectors can be computed once and stored, so a search compares one query vector against precomputed vectors, which is cheap but coarse.
+A reranker instead reads the query and a candidate document together and outputs a relevance score, which in the Qwen3 reranker is the probability of a "yes" answer to a relevance question<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Because it reads the pair jointly it is slower per candidate but judges relevance more precisely, so systems retrieve a short list cheaply and then rerank that list.
+The Qwen3 evaluation follows this pattern: the 0.6B embedding model retrieves the top-100 candidates and reranking models refine them<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>The training idea is contrastive learning, which CLIP applied to matching images with their captions<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Given a batch of N image-text pairs, CLIP maximizes the cosine similarity of the N true pairs and minimizes it for the \(N^2-N\) wrong pairings, using a symmetric cross-entropy loss over these similarity scores<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Intuitively, the loss pulls matching pairs together and pushes mismatched pairs apart, so a lower loss means the true partner stands out more among the candidates.
+The Qwen3 embedding loss is InfoNCE, a cross-entropy over similarity scores in which the positive pair is compared against negatives<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Uses include semantic search and retrieval-augmented generation, in which retrieved passages are given to a language model<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The Qwen3 Embedding and Reranker series come in 0.6B, 4B and 8B sizes, which the report presents as a choice between efficiency and effectiveness<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Its MTEB scores, such as 70.58 for Qwen3-8B-Embedding on the multilingual benchmark, are the authors' reported experimental results, not independent verification<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The Qwen3 Embedding models are released under the Apache 2.0 license<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+By the weight arithmetic in the section on size classes, even the largest 8B embedding model needs about 16 GB for weights at 16-bit precision, so it fits comfortably on a 24 GB GPU, and quantization lowers this further.</p>
+<h2>Image generation and image editing</h2>
+<p>Text-to-image models take a text prompt and produce an image, and the latent diffusion models of Rombach et al. are an example whose pretrained models the authors released<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Diffusion models learn a data distribution by gradually denoising a normally distributed variable, which corresponds to learning the reverse of a fixed Markov chain<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+In the objective, \(x_t\) is a noisy version of the input \(x\), and the network is trained to predict a denoised variant of \(x_t\)<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The objective is written below, where \(\epsilon_\theta\) is the network with parameters \(\theta\)<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>$$
+L_{DM} = \mathbb{E}_{x,\epsilon\sim\mathcal{N}(0,1),t}\left[\lVert \epsilon - \epsilon_\theta(x_t, t)\rVert_2^2\right]
+$$</p>
+<p>Pixel-space diffusion is costly: optimization often consumes hundreds of GPU days, and inference is expensive because of sequential evaluations<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Latent diffusion models train an autoencoder with encoder \(E\) and decoder \(D\), giving a smaller latent \(z = E(x)\), and run diffusion on \(z\); the decoder \(D\) maps the final latent back to an image in a single pass<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The authors report a speed-up of at least 2.7 times between pixel- and latent-based diffusion models in their inpainting comparison, an experimental result<sup id="fnref7:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+For text conditioning, a transformer encodes the prompt and the UNet attends to it through cross-attention<sup id="fnref8:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Image editing takes an image and an instruction and produces an edited image; FLUX.1 Kontext is a flow matching model for this, trained on a concatenated sequence of context and instruction tokens<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Its rectified-flow loss is \(\lVert v_\theta(z_t, t, y, c) - (\epsilon - x)\rVert_2^2\), where \(z_t = (1-t)x + t\epsilon\), \(x\) is the target image, \(y\) the context image, \(c\) the instruction, and \(\epsilon\) noise<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The authors report local and global editing, character and style reference, and text editing, with better character preservation over several edit turns on their KontextBench of 1026 pairs<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The paper also reports identity degradation and visual artifacts after excessive multi-turn edits<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The 3 to 5 second speed for a 1024 by 1024 image is the authors' own comparison, not independent verification<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<p>Open-weight examples in the sources are the latent diffusion models of Rombach et al. and FLUX.1 Kontext [dev], a 12B diffusion transformer<sup id="fnref9:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Closed examples named in the FLUX.1 Kontext paper include GPT-Image-1 and Gen-4, and FLUX.1 Kontext [pro] and [max] are proprietary variants<sup id="fnref7:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The sources give no memory figure for these image models on a 24 GB card, so whether a given variant fits is unknown from them.</p>
+<h2>Speech to text and text to speech</h2>
+<p>Speech to text, also called automatic speech recognition (ASR), takes audio in and produces a transcript out<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Whisper scales weak supervision to 680,000 hours of multilingual, multitask audio, where weak supervision means training on noisy, web-sourced transcripts rather than hand-checked ones<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The authors report that models trained at this scale transfer well to existing datasets zero-shot, removing the need for any dataset-specific fine-tuning to achieve high-quality results<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Earlier systems that reached high benchmark accuracy were tuned to one dataset, and the authors argue this makes them brittle elsewhere<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The best zero-shot model roughly matches a human in the authors' robustness comparison and makes 55.2% fewer errors on average than a LibriSpeech-supervised model with similar clean-test error<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Model sizes run from 39M parameters (Tiny) to 1550M (Large)<sup id="fnref6:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>Text to speech (TTS) turns text into speech, and VALL-E treats it as language modeling over discrete neural-codec tokens, which are compressed integer codes for short audio frames<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+The older cascade runs phoneme, then mel-spectrogram, then waveform, and generalizes poorly to unseen speakers<sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Given a phoneme sequence and a 3-second enrolled recording, VALL-E generates codec tokens that carry the speaker's voice, and a codec decoder turns them into a waveform<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+In the authors' LibriSpeech test, VALL-E reached a word error rate (WER) of 5.9 against 7.7 for YourTTS, with higher speaker similarity<sup id="fnref4:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</p>
+<p>Whisper is the open-weight example here, since the paper states that its models and inference code are released<sup id="fnref7:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+VALL-E is a research system, and the cited paper does not state whether its weights were released<sup id="fnref5:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+The sources give no memory figure for VALL-E, so its feasibility on 24 GB is unknown here.</p>
+<h2>Vision-language models</h2>
+<p>Vision-language models take an image, and in some cases video, together with text as input, and produce text<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Typical uses include captioning, visual question answering, reading documents and charts, optical character recognition (OCR), and agents that read screens<sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The common architecture is a visual encoder, a cross-modal connector, and a large language model (LLM)<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+A visual token is an image chunk turned into a token that the LLM reads<sup id="fnref4:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+CLIP, the origin of aligning images with language, jointly trains an image encoder and a text encoder to predict the correct pairings of a batch of (image, text) examples<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Qwen2-VL's Naive Dynamic Resolution converts images of any resolution into a variable number of visual tokens, and more tokens keep more detail at higher compute cost<sup id="fnref5:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Worked example: a 224 × 224 image with patch size 14 gives 224 / 14 = 16 patches per side, so 16 × 16 = 256 patches before compression<sup id="fnref6:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The connector merges each 2 × 2 group of tokens into one, and the source reports that such an image is compressed to 66 tokens before entering the LLM<sup id="fnref7:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Multimodal Rotary Position Embedding (M-RoPE) splits rotary position encoding into temporal, height and width components, so text, images and video share one positional scheme<sup id="fnref8:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Qwen2-VL comes in 2B, 8B and 72B versions, described by the authors as open-weight, with GPT-4o, Gemini and Claude 3.5 Sonnet as the closed comparators named in the source<sup id="fnref9:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+These comparisons are the authors' own reported benchmark results, not independent verification<sup id="fnref10:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+By the weight arithmetic in the size-class section, the 2B model fits easily in 24 GB, while the 72B model's weights alone take about 36 GB at 4-bit and exceed 24 GB.</p>
+<h2>Video generation</h2>
+<p>A video model takes text, an image, or an editing instruction and produces a video<sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Video sequences are long, with 81 frames for 1280 × 720 video typical, and extended sequence lengths substantially reduce training throughput<sup id="fnref2:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The sequence length grows with the number of frames \(T\), as \(L = (1 + T/4) \times H/16 \times W/16\)<sup id="fnref3:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</p>
+<p>Wan compresses video with a spatio-temporal variational autoencoder (VAE), which maps pixels into a latent space compressed in time as well as space<sup id="fnref4:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The encoder maps the video into a latent \(x \in \mathbb{R}^{1+T/4\times H/8\times W/8}\), which is fed into the diffusion transformer<sup id="fnref5:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The diffusion transformer takes the latent as a sequence of tokens with shape \((B, L, D)\), where \(B\) is the batch size, \(D\) is the latent dimension, and \(L\) is the sequence length<sup id="fnref6:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</p>
+<p>Wan is an open-weight suite of 1.3B and 14B parameter models, both supporting 480p for text-to-video and image-to-video<sup id="fnref7:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The authors report that the 1.3B model needs 8.19 GB of VRAM<sup id="fnref8:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The sources give no VRAM figure for the 14B model, so its fit on a 24 GB card is unknown.</p>
+<p>Downstream tasks include image-to-video, instruction-guided video editing, personal video generation, and visual text in Chinese and English<sup id="fnref9:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Closed systems such as Sora, Kling, Runway Gen-3 and Veo 2 appear in the Wan report only as comparators<sup id="fnref10:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The Wan benchmark and human preference results are the authors' own measurements, and the sources offer no independent verification of them<sup id="fnref11:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</p>
+<h2>Classic task models and time series forecasting</h2>
+<p>Classic task models take an image and return a small output: a class label, boxes, or masks.
+Their output spaces are small and their label sets fixed or promptable, so they are usually cheaper to run than generative models that emit long sequences of tokens or pixels.
+Earlier classifiers predicted a fixed set of predetermined categories, so any other visual concept needed new labeled data<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+CLIP (Contrastive Language-Image Pre-training) trains an image encoder and a text encoder so that matching image-text pairs have high cosine similarity in a shared embedding space<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+For zero-shot classification, each class name is written as a text prompt, embedded with the text encoder, and the image is assigned to the most similar class by cosine similarity<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Segment Anything defines promptable segmentation: given points, a box, a mask or free-form text, the model returns a valid segmentation mask<sup id="fnref:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+The Segment Anything Model (SAM) has a heavyweight image encoder that runs once per image and a lightweight mask decoder, so one image embedding can be reused with many prompts<sup id="fnref2:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+The SA-1B dataset has 11 million licensed, privacy-protecting images and 1.1 billion masks, and 99.1% of the masks were generated automatically<sup id="fnref3:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Across 23 datasets, the authors report zero-shot single-point results as an experimental finding<sup id="fnref4:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.</p>
+<p>Chronos forecasts future values from past values, and its first step is mean scaling, which divides each value by the mean of the absolute context values \(s\)<sup id="fnref:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Quantization then maps each scaled value to one of \(B\) fixed bins, each with a centre \(c_j\)<sup id="fnref2:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The dequantization function maps predicted tokens to real values, which are then unscaled by multiplying by \(s\)<sup id="fnref3:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+As a worked example, take \(s = 2\) and a value \(x = 3\), so the scaled value is \(\tilde{x} = 3/2 = 1.5\).
+If the nearest bin centre is \(c_j = 1.5\), the token decodes to \(1.5\), and unscaling gives \(1.5 \times 2 = 3\), recovering the value exactly; if the nearest centre were \(1.4\), the decoded value would be \(2.8\), so the bin width sets the error.
+The models are trained on these tokens with cross-entropy, so the model performs regression via classification<sup id="fnref4:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Chronos models range from 20M to 710M parameters<sup id="fnref5:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The authors report strong in-domain and competitive zero-shot results, which are experimental findings from their benchmark<sup id="fnref6:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.</p>
+<p>Typical uses include inspection, annotation, medical and geospatial imagery, and demand forecasting, which the sources do not evaluate domain by domain.
+The sources report no memory figure for these models on a 24 GB card, so fitting comfortably is an inference from their small size, not a reported result.</p>
+<h2>Side by side: comparing the kinds</h2>
+<p>The table has one row per kind, with input, output, typical use, leading examples where the sources name them, and 24 GB fit.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Input</th>
+<th>Output</th>
+<th>Typical use</th>
+<th>Open-weight examples</th>
+<th>Closed examples</th>
+<th>24 GB fit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text generation</td>
+<td>Text tokens</td>
+<td>Text tokens</td>
+<td>Chat, coding, agents</td>
+<td>Qwen3.6-27B, gpt-oss-20b, Mistral Small 3.2 24B</td>
+<td>GPT-4o, Gemini 2.5-Pro</td>
+<td>Comfortable to tight at Q4_K_M for 20B-35B class<sup id="fnref21:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>Embeddings and rerankers</td>
+<td>Text (query and documents)</td>
+<td>Vector; relevance score</td>
+<td>Semantic search, retrieval</td>
+<td>Qwen3 Embedding and Reranker (0.6B, 4B, 8B)</td>
+<td>Unknown</td>
+<td>Comfortable up to 8B on a 24 GB card<sup id="fnref12:7"><a class="footnote-ref" href="#fn:7">7</a></sup><sup id="fnref22:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>Image generation and editing</td>
+<td>Text; image plus instruction</td>
+<td>Image</td>
+<td>Text-to-image, editing</td>
+<td>FLUX.1 Kontext; latent diffusion models</td>
+<td>GPT-Image-1, Gen-4, FLUX.1 Kontext [pro] and [max]</td>
+<td>Unknown<sup id="fnref11:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref8:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+<tr>
+<td>Speech to text</td>
+<td>Audio</td>
+<td>Text transcript</td>
+<td>Transcription, subtitles</td>
+<td>Whisper</td>
+<td>Unknown</td>
+<td>Unknown<sup id="fnref8:11"><a class="footnote-ref" href="#fn:11">11</a></sup></td>
+</tr>
+<tr>
+<td>Text to speech</td>
+<td>Text, short voice prompt</td>
+<td>Audio (codec tokens)</td>
+<td>Voice synthesis, cloning</td>
+<td>VALL-E (research system; weights release not stated here)</td>
+<td>Unknown</td>
+<td>Unknown<sup id="fnref6:12"><a class="footnote-ref" href="#fn:12">12</a></sup></td>
+</tr>
+<tr>
+<td>Vision-language</td>
+<td>Image or video plus text</td>
+<td>Text</td>
+<td>Question answering, document reading</td>
+<td>Qwen2-VL (2B, 8B, 72B)</td>
+<td>GPT-4o, Gemini, Claude 3.5 Sonnet (comparators)</td>
+<td>2B and 7B-8B easily; 72B needs aggressive quantization or more hardware<sup id="fnref11:13"><a class="footnote-ref" href="#fn:13">13</a></sup></td>
+</tr>
+<tr>
+<td>Video generation</td>
+<td>Text, image or instruction</td>
+<td>Video</td>
+<td>Video creation, editing</td>
+<td>Wan 1.3B and 14B</td>
+<td>Sora, Kling, Runway Gen-3, Veo 2</td>
+<td>1.3B: 8.19 GB VRAM claimed; 14B unknown<sup id="fnref12:14"><a class="footnote-ref" href="#fn:14">14</a></sup></td>
+</tr>
+<tr>
+<td>Classic task models</td>
+<td>Image</td>
+<td>Label, boxes or masks</td>
+<td>Classification, detection, segmentation</td>
+<td>Segment Anything; CLIP</td>
+<td>Unknown</td>
+<td>Unknown<sup id="fnref5:15"><a class="footnote-ref" href="#fn:15">15</a></sup><sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Time series forecasting</td>
+<td>Numeric series</td>
+<td>Probabilistic forecasts</td>
+<td>Demand forecasting</td>
+<td>Chronos (20M to 710M parameters)</td>
+<td>Unknown</td>
+<td>Unknown<sup id="fnref7:16"><a class="footnote-ref" href="#fn:16">16</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Output size drives memory and latency, because a video contains many latent tokens while a label is a single small output.
+For Mixture-of-Experts models memory tracks total parameters, so server-class frontier models do not fit on one 24 GB card<sup id="fnref16:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Open-weight models are strong on routine workloads, while leading proprietary frontier models often perform strongly on difficult multi-step reasoning<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Finding and comparing open models on Hugging Face</h2>
+<p>The Hugging Face Hub is a registry of models, datasets and Spaces, and the huggingface_hub Python library includes an HTTP client, HfApi, that can list them<sup id="fnref:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Calling list_models() returns an iterator, and its filter argument takes a ModelFilter whose attributes are combined as a logical AND<sup id="fnref2:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.</p>
+<p>&lt;!-- not run: the sandbox has no network access to the Hub; the call is shown as the source documents it, for an older library version --&gt;</p>
+<pre><code class="language-python">from huggingface_hub import HfApi, ModelFilter
+
+api = HfApi()
+filt = ModelFilter(
+    task=&quot;image-classification&quot;,
+    library=&quot;pytorch&quot;,
+    trained_dataset=&quot;imagenet&quot;,
+)
+models = api.list_models(filter=filt, sort=&quot;downloads&quot;, direction=-1, limit=5)
+</code></pre>
+<p>The sort, direction and limit arguments order the results and keep only the top ones<sup id="fnref3:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.</p>
+<table>
+<thead>
+<tr>
+<th>Kind in this document</th>
+<th>Hub task tag to try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text generation</td>
+<td>text-generation</td>
+</tr>
+<tr>
+<td>Embeddings</td>
+<td>feature-extraction</td>
+</tr>
+<tr>
+<td>Image generation and editing</td>
+<td>text-to-image</td>
+</tr>
+<tr>
+<td>Speech to text</td>
+<td>automatic-speech-recognition</td>
+</tr>
+<tr>
+<td>Rerankers, vision-language, video, classic task models, time series</td>
+<td>not in the source; use the Hub's task filter menu</td>
+</tr>
+</tbody>
+</table>
+<p>On a model page, check the parameter count, the license, and whether quantized variants are published.
+The Qwen3 report links its models to the Qwen organization page on Hugging Face, and the Qwen3 Embedding models are released under Apache 2.0<sup id="fnref12:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The search guide documents version 0.14.1 of the library, so newer versions may change the API and filter arguments<sup id="fnref4:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.</p>
+<h2>Summary and self-check questions</h2>
+<p>Pick the kind of model by its input and output, such as text to text for generation, text to vectors for search, or image to labels for classification.
+Then check whether the model is open-weight, meaning its trained parameters can be downloaded under a license, or closed, meaning it is reached through a provider's hosted product or API<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Estimate memory as parameters times bytes per parameter, plus overhead for the key-value (KV) cache and the runtime<sup id="fnref17:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Then look candidates up on the Hugging Face Hub and check their parameter count, license and quantized variants.</p>
+<ul>
+<li>Why does a 30B Mixture-of-Experts model with 3B active parameters still need memory for all 30B parameters<sup id="fnref18:6"><a class="footnote-ref" href="#fn:6">6</a></sup>?</li>
+<li>How would you estimate whether a 32B model at 4-bit fits in 24 GB<sup id="fnref19:6"><a class="footnote-ref" href="#fn:6">6</a></sup>?</li>
+<li>Why use a reranker after an embedding model, given that it reads the query and document together<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup>?</li>
+<li>Why is latent diffusion cheaper than pixel-space diffusion, and which cost does the autoencoder remove<sup id="fnref10:9"><a class="footnote-ref" href="#fn:9">9</a></sup>?</li>
+<li>What is the difference between open-weight and open-source<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>Which model kinds comfortably run on 24 GB, and which do not<sup id="fnref20:6"><a class="footnote-ref" href="#fn:6">6</a></sup>?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Bommasani, R., Hudson, D. A., Adeli, E., Altman, R., Arora, S., von Arx, S., Bernstein, M. S., Bohg, J., Bosselut, A., Brunskill, E., et al. (2021). <em>On the Opportunities and Risks of Foundation Models</em>. arXiv preprint 2108.07258. Cited at pages 3, 5, 16.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Taha, K. (2026). <a href="https://link.springer.com/article/10.1007/s10462-026-11525-6"><em>Generative AI for multimodal content: a survey with empirical and experimental evaluations</em></a>. link.springer.com (scholarly).&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Dhaliwal, P. (2026). <a href="https://codeconductor.ai/blog/open-weight-vs-closed-frontier-ai-models"><em>Open-Weight vs Closed Frontier AI Models: Which Should You Use?</em></a>. codeconductor.ai (commercial).&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Gao, C., Huang, C., Lv, C., et al. (2025). <em>Qwen3 Technical Report</em>. arXiv preprint 2505.09388. Cited at pages 1, 2, 11, 14, 20.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Touvron, H., Martin, L., Stone, K., Albert, P., Almahairi, A., Babaei, Y., Bashlykov, N., Batra, S., Bhargava, P., Bhosale, S., et al. (2023). <em>Llama 2: Open Foundation and Fine-Tuned Chat Models</em>. arXiv preprint 2307.09288. Cited at pages 1, 3, 4, 9, 10.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Sutter, M., Sutter, M., Sutter, M. (2026). <a href="https://www.marktechpost.com/2026/07/19/best-local-llms-you-can-run-on-a-single-24gb-gpu-in-2026-qwen-gemma-mistral-deepseek-compared?amp="><em>Best Local LLMs You Can Run on a Single 24GB GPU in 2026: Qwen, Gemma, Mistral, DeepSeek Compared</em></a>. marktechpost.com (press).&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Zhang, Y., Li, M., Long, D., Zhang, X., Lin, H., Yang, B., Xie, P., Yang, A., Liu, D., Lin, J., et al. (2025). <em>Qwen3 Embedding: Advancing Text Embedding and Reranking Through Foundation Models</em>. arXiv preprint 2506.05176. Cited at pages 1, 2, 3, 4, 8.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Radford, A., Kim, J. W., Hallacy, C., Ramesh, A., Goh, G., Agarwal, S., Sastry, G., Askell, A., Mishkin, P., Clark, J., et al. (2021). <em>Learning Transferable Visual Models From Natural Language Supervision</em>. arXiv preprint 2103.00020. Cited at pages 1, 4, 6.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Rombach, R., Blattmann, A., Lorenz, D., Esser, P., Ommer, B. (2021). <em>High-Resolution Image Synthesis with Latent Diffusion Models</em>. arXiv preprint 2112.10752.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Black Forest Labs, Batifol, S., Blattmann, A., Boesel, F., Consul, S., Diagne, C., Dockhorn, T., English, J., English, Z., Esser, P., et al. (2025). <em>FLUX.1 Kontext: Flow Matching for In-Context Image Generation and Editing in Latent Space</em>. arXiv preprint 2506.15742.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>Radford, A., Kim, J. W., Xu, T., Brockman, G., McLeavey, C., Sutskever, I. (2022). <em>Robust Speech Recognition via Large-Scale Weak Supervision</em>. arXiv preprint 2212.04356. Cited at pages 1, 2, 5, 6.&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>Wang, C., Chen, S., Wu, Y., Zhang, Z., Zhou, L., Liu, S., Chen, Z., Liu, Y., Wang, H., Li, J., et al. (2023). <em>Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers</em>. arXiv preprint 2301.02111. Cited at pages 1, 2, 5, 9.&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>Wang, P., Bai, S., Tan, S., Wang, S., Fan, Z., Bai, J., Chen, K., Liu, X., Wang, J., Ge, W., et al. (2024). <em>Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution</em>. arXiv preprint 2409.12191. Cited at pages 1, 4, 5, 10.&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>Wan, T., Wang, A., Ai, B., Wen, B., Mao, C., Xie, C., Chen, D., Yu, F., Zhao, H., Yang, J., et al. (2025). <em>Wan: Open and Advanced Large-Scale Video Generative Models</em>. arXiv preprint 2503.20314. Cited at pages 1, 3, 4, 14.&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+<li id="fn:15">
+<p>Kirillov, A., Mintun, E., Ravi, N., Mao, H., Rolland, C., Gustafson, L., Xiao, T., Whitehead, S., Berg, A. C., Lo, W., et al. (2023). <em>Segment Anything</em>. arXiv preprint 2304.02643. Cited at pages 2, 5, 6, 9.&#160;<a class="footnote-backref" href="#fnref:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:15" title="Jump back to footnote 15 in the text">&#8617;</a></p>
+</li>
+<li id="fn:16">
+<p>Ansari, A. F., Stella, L., Turkmen, C., Zhang, X., Mercado, P., Shen, H., Shchur, O., Rangapuram, S. S., Arango, S. P., Kapoor, S., et al. (2024). <em>Chronos: Learning the Language of Time Series</em>. arXiv preprint 2403.07815. Cited at pages 1, 5, 6, 7.&#160;<a class="footnote-backref" href="#fnref:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:16" title="Jump back to footnote 16 in the text">&#8617;</a></p>
+</li>
+<li id="fn:17">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/docs/huggingface_hub/v0.14.1/en/guides/search"><em>Search the Hub · Hugging Face</em></a>. huggingface.co (official).&#160;<a class="footnote-backref" href="#fnref:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:17" title="Jump back to footnote 17 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
