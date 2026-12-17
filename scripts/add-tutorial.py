@@ -4,7 +4,10 @@ what the page says about itself (its reader, its sections, its sources and its a
 you want a better one. Adding a run again replaces its files and entry. The site search picks the document up
 at the next deploy, whose restart rebuilds the index.
 
-    uv run python scripts/add-tutorial.py ~/agentswarm-runs/<name>
+    uv run python scripts/add-tutorial.py ~/agentswarm-runs/<name> [chapter]
+
+A chapter places it in the AI engineering series (a sort key with gaps: 10, 20, ...; see tutorials.py); adding a
+run again keeps the chapter it had.
 """
 
 import datetime
@@ -67,8 +70,9 @@ class RunPage:
 class WritingPage:
     """The writing page's listing and files for one run, written and committed together."""
 
-    def __init__(self, run: Path) -> None:
+    def __init__(self, run: Path, chapter: int | None = None) -> None:
         self.run = run.expanduser().resolve()
+        self.chapter = chapter
         self.name = self.run.name
         self.page = RunPage(self.run)
 
@@ -110,9 +114,13 @@ class WritingPage:
         )
 
     def list(self) -> str:
-        """Its entry first in tutorials.json, replacing an earlier one; the file keeps its layout."""
+        """Its entry first in tutorials.json, replacing an earlier one (keeping its chapter); the file keeps its
+        layout."""
         href = f"/static/agentswarm/{self.name}.html"
-        entries = [e for e in json.loads(LISTING.read_text()) if e["href"] != href]
+        listed = json.loads(LISTING.read_text())
+        earlier = next((e for e in listed if e["href"] == href), {})
+        entries = [e for e in listed if e["href"] != href]
+        chapter = self.chapter if self.chapter is not None else earlier.get("chapter")
         title = self.page.title()
         entry = {
             "href": href,
@@ -120,6 +128,8 @@ class WritingPage:
             "date": datetime.date.today().isoformat(),
             "summary": self.page.summary(),
         }
+        if chapter is not None:
+            entry["chapter"] = chapter
         LISTING.write_text(
             json.dumps([entry, *entries], indent=1, ensure_ascii=False) + "\n"
         )
@@ -127,6 +137,6 @@ class WritingPage:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and not sys.argv[2].isdigit()):
         sys.exit(__doc__)
-    WritingPage(Path(sys.argv[1])).add()
+    WritingPage(Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) == 3 else None).add()

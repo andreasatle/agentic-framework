@@ -21,6 +21,9 @@ class Tutorial:
     title: str
     date: str  # YYYY-MM-DD
     summary: str
+    # its place in the AI engineering series, a sort key with gaps so a new chapter fits between two (10, 20, ...);
+    # None for a tutorial outside the series. The Writing page numbers the chapters 1, 2, 3 in this order.
+    chapter: int | None = None
 
     def beside(self, suffix: str) -> str | None:
         """The page's download in another format (its PDF, its Markdown), when the file is beside the page.
@@ -39,6 +42,10 @@ class Tutorial:
 
 LISTING = Path(__file__).with_name("tutorials.json")
 TUTORIALS: tuple[Tutorial, ...] = tuple(Tutorial(**entry) for entry in json.loads(LISTING.read_text()))
+# the AI engineering series, chapter by chapter, from how a model works inside to running AI in production
+SERIES: tuple[Tutorial, ...] = tuple(
+    sorted((t for t in TUTORIALS if t.chapter is not None), key=lambda t: t.chapter or 0)
+)
 ESSAYS: tuple[Tutorial, ...] = tuple(
     Tutorial(**entry) for entry in json.loads(LISTING.with_name("essays.json").read_text())
 )

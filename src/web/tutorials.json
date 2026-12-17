@@ -3,7 +3,8 @@
   "href": "/static/agentswarm/model-map.html",
   "title": "A Map of AI Model Kinds in 2026: What Each Takes In and Produces, and What Runs on a 24 GB Machine",
   "date": "2026-12-16",
-  "summary": "For an AI practitioner who wants an overview of which kinds of models exist and which are used: the map: models organized by what they take in and produce; framing part one: open weights versus closed models; framing part two: size classes and the 24 GB arithmetic; text generation: general, reasoning and coding models; embeddings and rerankers: turning text into search; image generation and image editing; speech to text and text to speech; vision-language models; video generation; classic task models and time series forecasting; side by side: comparing the kinds; finding and comparing open models on Hugging Face; from 17 sources, every cited statement checked (75% of a sampled audit fully supported)."
+  "summary": "For an AI practitioner who wants an overview of which kinds of models exist and which are used: the map: models organized by what they take in and produce; framing part one: open weights versus closed models; framing part two: size classes and the 24 GB arithmetic; text generation: general, reasoning and coding models; embeddings and rerankers: turning text into search; image generation and image editing; speech to text and text to speech; vision-language models; video generation; classic task models and time series forecasting; side by side: comparing the kinds; finding and comparing open models on Hugging Face; from 17 sources, every cited statement checked (75% of a sampled audit fully supported).",
+  "chapter": 20
  },
  {
   "href": "/static/agentswarm/seo-small-sites.html",
@@ -33,13 +34,15 @@
   "href": "/static/agentswarm/prompt-engineering.html",
   "title": "Prompt Engineering: A Tutorial on How It Evolved, What the Evidence Supports, and Where It Breaks",
   "date": "2026-12-12",
-  "summary": "For a practitioner who writes prompts but hasn't read the research: how prompting evolved (GPT-3's few-shot learning, chain of thought and self-consistency, instruction tuning and RLHF, tool use and agent prompts), which techniques the evidence supports and when, and where prompts break (sensitivity to wording and format, prompt injection, prompts that don't transfer between models), with evaluation and automatic optimization, and what reasoning models change; from 15 sources, every cited statement checked (75% of a sampled audit fully supported)."
+  "summary": "For a practitioner who writes prompts but hasn't read the research: how prompting evolved (GPT-3's few-shot learning, chain of thought and self-consistency, instruction tuning and RLHF, tool use and agent prompts), which techniques the evidence supports and when, and where prompts break (sensitivity to wording and format, prompt injection, prompts that don't transfer between models), with evaluation and automatic optimization, and what reasoning models change; from 15 sources, every cited statement checked (75% of a sampled audit fully supported).",
+  "chapter": 40
  },
  {
   "href": "/static/agentswarm/ai-security.html",
   "title": "Software and Web Security in the AI Era: How Attacks Work and What AI Changes",
   "date": "2026-12-11",
-  "summary": "An overview for an AI practitioner new to security: threat models and the OWASP Top 10 with an example each, AI on the attack side (phishing, LLM-enabled malware, Big Sleep, XBOW, DARPA's AI Cyber Challenge, kept apart as demonstrated, vendor-claimed or speculative), AI on the defense side, who gains more, and LLM agents as targets (prompt injection, jailbreaks, poisoned data and packages, the OWASP Top 10 for LLM applications), ending with a checklist for agent builders; from 21 sources, every cited statement checked (80% of a sampled audit fully supported)."
+  "summary": "An overview for an AI practitioner new to security: threat models and the OWASP Top 10 with an example each, AI on the attack side (phishing, LLM-enabled malware, Big Sleep, XBOW, DARPA's AI Cyber Challenge, kept apart as demonstrated, vendor-claimed or speculative), AI on the defense side, who gains more, and LLM agents as targets (prompt injection, jailbreaks, poisoned data and packages, the OWASP Top 10 for LLM applications), ending with a checklist for agent builders; from 21 sources, every cited statement checked (80% of a sampled audit fully supported).",
+  "chapter": 120
  },
  {
   "href": "/static/agentswarm/abc-lean.html",
@@ -69,37 +72,43 @@
   "href": "/static/agentswarm/local-coding-models.html",
   "title": "Local Coding Models in 2026: A Tutorial on Running, Choosing and Trusting Them",
   "date": "2026-11-27",
-  "summary": "What it takes to run a coding model on your own machine in 2026, and how good it is: memory and bandwidth arithmetic for a GPU or a Mac, what quantization costs on code, llama.cpp, Ollama, vLLM and MLX, KV cache and mixture-of-experts, editor and agent use, SWE-bench and LiveCodeBench and how far their numbers can be trusted, which open-weight models (Qwen, DeepSeek, Gemma, Devstral, GLM) fit where, and local versus cloud, from 16 sources; every cited statement checked against its source."
+  "summary": "What it takes to run a coding model on your own machine in 2026, and how good it is: memory and bandwidth arithmetic for a GPU or a Mac, what quantization costs on code, llama.cpp, Ollama, vLLM and MLX, KV cache and mixture-of-experts, editor and agent use, SWE-bench and LiveCodeBench and how far their numbers can be trusted, which open-weight models (Qwen, DeepSeek, Gemma, Devstral, GLM) fit where, and local versus cloud, from 16 sources; every cited statement checked against its source.",
+  "chapter": 100
  },
  {
   "href": "/static/agentswarm/speculative-decoding.html",
   "title": "Speculative decoding: how a small draft model makes a large model faster with identical output",
   "date": "2026-11-26",
-  "summary": "How speculative decoding speeds up LLM inference without changing its output, for a numerical analyst who knows LLMs but hasn't worked on inference: why decoding is memory-bound, the draft-then-verify algorithm and the proof that the output distribution is unchanged, separate draft models and distillation, Medusa heads and tree attention, EAGLE, lookahead decoding and prompt lookup, when the speed-up disappears, and how vLLM and TensorRT-LLM use it, from 16 sources; every cited statement checked against its source."
+  "summary": "How speculative decoding speeds up LLM inference without changing its output, for a numerical analyst who knows LLMs but hasn't worked on inference: why decoding is memory-bound, the draft-then-verify algorithm and the proof that the output distribution is unchanged, separate draft models and distillation, Medusa heads and tree attention, EAGLE, lookahead decoding and prompt lookup, when the speed-up disappears, and how vLLM and TensorRT-LLM use it, from 16 sources; every cited statement checked against its source.",
+  "chapter": 80
  },
  {
   "href": "/static/agentswarm/evaluating-llm-systems.html",
   "title": "Evaluating LLM Systems: A Tutorial on Test Sets, Judges, Calibration, Regression Tests and Score Noise",
   "date": "2026-11-25",
-  "summary": "How to measure an LLM system and know how far to trust the number, for a numerical analyst: golden sets and held-out checks, detecting contamination, LLM-as-judge and its position, length and self-preference biases, calibration and prediction-powered inference, regression tests for prompts, standard errors and paired comparisons for eval scores, and evaluating RAG with Ragas and ARES, from 11 sources; every cited statement checked against its source."
+  "summary": "How to measure an LLM system and know how far to trust the number, for a numerical analyst: golden sets and held-out checks, detecting contamination, LLM-as-judge and its position, length and self-preference biases, calibration and prediction-powered inference, regression tests for prompts, standard errors and paired comparisons for eval scores, and evaluating RAG with Ragas and ARES, from 11 sources; every cited statement checked against its source.",
+  "chapter": 60
  },
  {
   "href": "/static/agentswarm/retrieval-done-well.html",
   "title": "Retrieval Done Well: A Tutorial on Chunking, Hybrid Search, Reranking, Evaluation, and Long Context vs. Retrieval",
   "date": "2026-11-25",
-  "summary": "How a retrieval pipeline is built and judged, for a numerical analyst who knows LLMs but hasn't built a retriever: approximate nearest-neighbour indexes, chunking, BM25 plus dense vectors fused by reciprocal rank fusion, cross-encoder, late-interaction and LLM rerankers, recall@k, MRR and nDCG with BEIR, and when a long context beats retrieval, from 14 sources; every cited statement checked against its source."
+  "summary": "How a retrieval pipeline is built and judged, for a numerical analyst who knows LLMs but hasn't built a retriever: approximate nearest-neighbour indexes, chunking, BM25 plus dense vectors fused by reciprocal rank fusion, cross-encoder, late-interaction and LLM rerankers, recall@k, MRR and nDCG with BEIR, and when a long context beats retrieval, from 14 sources; every cited statement checked against its source.",
+  "chapter": 50
  },
  {
   "href": "/static/agentswarm/llm-memory.html",
   "title": "Shrinking the Memory Footprint of Large Language Models: A Tutorial on Quantization, KV-Cache Compression, Low-Rank Methods, Sparsity and Offloading",
   "date": "2026-11-24",
-  "summary": "Where an LLM's memory goes and how to cut it, for a numerical analyst: weights and the KV cache, quantization from SmoothQuant to 4-bit NormalFloat, LoRA, QLoRA and low-rank experts, sparsity versus quantization, and offloading to CPU and NVMe, with a side-by-side comparison, from 9 sources; every cited statement checked against its source."
+  "summary": "Where an LLM's memory goes and how to cut it, for a numerical analyst: weights and the KV cache, quantization from SmoothQuant to 4-bit NormalFloat, LoRA, QLoRA and low-rank experts, sparsity versus quantization, and offloading to CPU and NVMe, with a side-by-side comparison, from 9 sources; every cited statement checked against its source.",
+  "chapter": 70
  },
  {
   "href": "/static/agentswarm/moe-serving.html",
   "title": "Serving One Mixture-of-Experts Model to Many Users: Batching, Expert Utilization, Prefill/Decode, Expert Layouts and Single-Machine Offloading",
   "date": "2026-11-23",
-  "summary": "How one copy of a mixture-of-experts model serves many users: how many experts a batch touches and why memory sits idle at low load but is shared at high load, prefill versus decode, DeepSeek-V3's serving layout and its open reproduction, and offloading experts to CPU memory on a single machine, from 6 sources; every cited statement checked against its source."
+  "summary": "How one copy of a mixture-of-experts model serves many users: how many experts a batch touches and why memory sits idle at low load but is shared at high load, prefill versus decode, DeepSeek-V3's serving layout and its open reproduction, and offloading experts to CPU memory on a single machine, from 6 sources; every cited statement checked against its source.",
+  "chapter": 90
  },
  {
   "href": "/static/agentswarm/principia-to-lean.html",

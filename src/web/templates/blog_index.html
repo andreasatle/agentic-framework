@@ -21,8 +21,23 @@
 
 <section class="section" style="padding-top:40px">
   <div class="wrap narrow">
+    {% if series %}
+      <h2 id="ai-engineering">AI engineering, chapter by chapter</h2>
+      <p class="muted">A series covering the field, from how a language model works inside to running AI in production, written by AgentSwarm like the tutorials below and in reading order; more chapters are being written.</p>
+      <div class="post-list">
+        {% for t in series %}
+          <div class="reveal">
+            <a class="post-row" href="{{ t.href }}">
+              <time>Chapter {{ loop.index }}</time>
+              <h3>{{ t.title }}</h3>
+              <span class="arrow">→</span>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
     {% if tutorials %}
-      <h2>Tutorials and guides written by AgentSwarm</h2>
+      <h2{% if series %} style="margin-top:48px"{% endif %}>Tutorials and guides written by AgentSwarm</h2>
       <p class="muted">Written by the agent swarm from research papers, encyclopedia articles and web pages, citing them; not reviewed by an expert. Each page says how it was made and checked.</p>
       <div class="post-list">
         {% for t in tutorials %}

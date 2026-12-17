@@ -54,3 +54,19 @@ def test_excerpt_takes_the_first_paragraph_and_cuts_at_a_word() -> None:
 def test_a_page_with_a_description_is_left_alone() -> None:
     page = '<html><head><meta name="description" content="x"></head></html>'
     assert seo.with_head_tags(page, "/p", None) == page
+
+
+def test_the_series_lists_its_chapters_in_order_on_the_writing_page() -> None:
+    from web.tutorials import SERIES
+
+    body = client().get("/blog").text
+    assert 'id="ai-engineering"' in body
+    keys = [t.chapter or 0 for t in SERIES]
+    assert keys == sorted(keys) and len(SERIES) >= 2
+    places = [body.index(t.href) for t in SERIES]
+    assert places == sorted(places)  # the series comes first, in chapter order
+    assert "Chapter 1" in body
+
+
+def test_the_front_page_links_the_series() -> None:
+    assert 'href="/blog#ai-engineering"' in client().get("/").text
