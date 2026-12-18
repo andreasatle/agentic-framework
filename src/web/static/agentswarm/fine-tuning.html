@@ -1,0 +1,416 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fine-Tuning and Adapting Large Language Models: Supervised Tuning, Low-Rank Adaptation and Preference Tuning, with a Worked Example</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Fine-Tuning and Adapting Large Language Models: Supervised Tuning, Low-Rank Adaptation and Preference Tuning, with a Worked Example</h1>
+<p class="note">Written by AgentSwarm on 17 December 2026 for an AI practitioner who knows how a language model works inside (attention, next-token training) but has never fine-tuned one, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 75% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>The big picture: what adapting a pretrained model means</h2>
+<p>A pretrained language model is trained to predict the next token on text from the internet, and that objective differs from following a user's instructions helpfully and safely<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+As a result, such models can make up facts, generate biased or toxic text, or simply not follow instructions<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Instruction tuning, which finetunes a pretrained model on tasks phrased as natural language instructions, substantially improves zero-shot performance on unseen tasks<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+This document treats three levers: supervised fine-tuning (SFT) on demonstrations, preference tuning on human comparisons, and parameter-efficient training of either.
+Two questions organize the rest: what signal do we train on, and which parameters do we update.
+The roadmap covers instruction tuning, parameter-efficient methods, preference tuning, data needs, costs, and when fine-tuning beats prompting or retrieval.
+Pretraining from scratch and reinforcement learning for agents are out of scope.
+The LIMA authors state a Superficial Alignment Hypothesis: a model's knowledge and capabilities are learned almost entirely during pretraining, and alignment teaches it which format to use when interacting with users<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+This is the authors' hypothesis, not a proven result; their experiments with 1,000 curated examples are consistent with it but do not establish it<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Supervised fine-tuning and instruction tuning: how it differs from pretraining</h2>
+<p>Pretraining and supervised fine-tuning (SFT) both use next-token prediction, but differ in data and purpose<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Predicting the next token on an internet webpage is not the same objective as following instructions helpfully and safely<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+SFT trains on (instruction, response) pairs, usually computing loss only on response tokens<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Whether the instruction also receives loss is a design choice: in QLoRA's ablation using four instruction datasets, a 7B model and 52,000 examples per dataset, target-only training improved mean five-shot MMLU accuracy from 37.5% to 38.6%<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The authors did not evaluate this choice's effect on chatbot performance<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>Instruction tuning applies the same idea across tasks<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Finetuned Language Net (FLAN) is a 137B-parameter pretrained model tuned on more than 60 natural language processing datasets verbalized through natural-language instruction templates<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Entire task clusters were excluded from tuning and used for zero-shot evaluation, testing generalization to unseen task types<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Experimentally, FLAN beat zero-shot GPT-3 175B on 20 of 25 datasets<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Ablations showed benefits from task diversity and sufficient model scale; removing natural-language instructions substantially worsened zero-shot performance<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>InstructGPT's first stage fine-tunes GPT-3 on labeler demonstrations for API and labeler-written prompts<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Its SFT dataset contains about 13,000 training prompts, and training ran for 16 epochs<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Although validation loss indicated overfitting after one epoch, further training improved reward-model scores and human preference ratings<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>For example, pair the instruction “Please translate this sentence to French: ‘The dog runs.’” with the response “Le chien court.” and compute loss on the response tokens<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+SFT changes how the model responds to instructions, not its basic language-model architecture, and instruction tuning does not improve every task: FLAN improved only three of seven sentence-completion-style commonsense and coreference tasks<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<h2>Parameter-efficient fine-tuning: LoRA, adapters, prefix and prompt tuning</h2>
+<p>Full fine-tuning updates every parameter of the pretrained model, so each downstream task yields a new model with as many parameters as the original<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+For GPT-3 175B, deploying independent fine-tuned copies is prohibitively expensive<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+LoRA (Low-Rank Adaptation) freezes the pretrained weight matrix \(W_0 \in \mathbb{R}^{d\times k}\) and represents its update as a low-rank product, \(W_0 + \Delta W = W_0 + BA\), where \(B \in \mathbb{R}^{d\times r}\), \(A \in \mathbb{R}^{r\times k}\), and the rank \(r \ll \min(d, k)\)<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+During training \(W_0\) receives no gradient updates, the modified forward pass is \(h = W_0 x + BAx\), and \(A\) and \(B\) hold the trainable parameters<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+A is initialized with a random Gaussian and B with zero, so \(\Delta W = BA\) is zero at the start of training<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The update \(\Delta W x\) is scaled by \(\alpha/r\), where \(\alpha\) is a constant in \(r\); the authors set \(\alpha\) to the first \(r\) they tried and did not tune it<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Counting the entries of \(B\) (\(d\cdot r\)) and \(A\) (\(r\cdot k\)), one matrix has \(d\cdot r + r\cdot k\) trainable parameters, compared with \(d\cdot k\) for a full update.
+For a square \(4096\times 4096\) matrix with \(r=8\), a full update has \(16{,}777{,}216\) parameters, while LoRA has \(2\cdot 4096\cdot 8 = 65{,}536\), about 0.4% of the full count (this arithmetic is ours).
+After training, \(W = W_0 + BA\) can be computed and stored, so inference runs with no additional latency compared with a fully fine-tuned model<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The authors hypothesize that the weight change during adaptation has a low intrinsic rank; this is a hypothesis, not a proven result<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Their rank experiments on GPT-3 175B are empirical: adapting \(W_q\) and \(W_v\) with rank one performed competitively, and the top singular directions of the rank-8 and rank-64 updates overlapped<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The authors caution that a small rank is not expected to work for every task, such as one in a different language than pretraining<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On GPT-2 Medium, the best rank was between 4 and 16 depending on the metric<sup id="fnref11:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+In the paper's experiments LoRA is applied to the attention weights, mainly \(W_q\) and \(W_v\), with the multilayer perceptron (MLP) blocks frozen<sup id="fnref12:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Bottleneck adapters insert small extra layers into each Transformer block; they are processed sequentially and add noticeable inference latency for GPT-2 Medium at batch size one<sup id="fnref13:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Prefix tuning prepends trainable continuous tokens to the input, and the authors found it hard to optimize, with performance changing non-monotonically in the number of trainable parameters<sup id="fnref14:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Prompt or embedding tuning learns the embeddings of special tokens, and adding more of them takes up sequence length<sup id="fnref15:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+BitFit trains only the bias vectors and freezes everything else<sup id="fnref16:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On the General Language Understanding Evaluation (GLUE) benchmark with RoBERTa base (125M parameters), LoRA averaged 87.2 with 0.3M trainable parameters, against 86.4 for full fine-tuning<sup id="fnref17:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On GPT-3 175B, LoRA matched or exceeded full fine-tuning on WikiSQL, MNLI-matched and SAMSum<sup id="fnref18:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+These results cover specific models and tasks and do not establish general superiority.</p>
+<h2>QLoRA: fine-tuning on a quantized base model</h2>
+<p>LoRA reduces the number of trainable parameters, but the frozen base weights still take memory.
+QLoRA backpropagates gradients through a frozen, 4-bit quantized pretrained model into Low Rank Adapters<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Quantization discretizes a value from a representation that holds more information to one with fewer bits, for example from 32-bit floats to 8-bit integers<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Blockwise quantization splits a tensor into contiguous blocks of size B, the blocksize, and gives each block its own quantization constant, so an outlier affects only its own block<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>QLoRA has three ingredients.
+4-bit NormalFloat (NF4) is a data type built from quantiles of a standard normal distribution, which the authors call information-theoretically optimal for zero-centered normally distributed data<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Double Quantization quantizes the quantization constants themselves, lowering the overhead from 0.5 to about 0.127 bits per parameter for a blocksize of 64<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Paged Optimizers use NVIDIA unified memory to move optimizer states between CPU and GPU when memory spikes occur during gradient checkpointing<sup id="fnref11:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>QLoRA has one low-precision storage data type, usually 4-bit, and one computation data type that is usually BFloat16<sup id="fnref12:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+In the forward pass, each 4-bit NF4 weight is dequantized to BFloat16 just before the matrix multiplication, and the LoRA term is added in 16-bit precision<sup id="fnref13:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+In the backward pass, gradients pass through the dequantized frozen weights to reach the adapters, but weight gradients are computed only for the 16-bit LoRA parameters<sup id="fnref14:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The TRL documentation exposes these choices through BitsAndBytesConfig options such as load_in_4bit, nf4 and double quantization<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>On MMLU (Massively Multitask Language Understanding), 5-shot accuracy after finetuning LLaMA 7B to 65B on Alpaca and FLAN v2, NF4 with double quantization matched BFloat16 (53.1 versus 53.0 averaged over the table), while FP4 was about one point behind<sup id="fnref15:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The paper reports that LoRA adapters reach full 16-bit finetuning performance on the academic benchmarks it tests, and leaves the tradeoffs of other parameter-efficient methods to future work<sup id="fnref16:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The paper gives no hard measurements for paged optimizers, since paging occurs only on rare long mini-batches<sup id="fnref17:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<h2>Preference tuning I: RLHF and why it exists</h2>
+<p>The earlier section on supervised fine-tuning and instruction tuning showed that supervised fine-tuning (SFT) imitates labeler demonstrations, so the question here is what signal can capture preference<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Language models trained on the next-token objective are not aligned with user intent, because that objective differs from following instructions helpfully and safely<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Such models can express unintended behaviors, such as making up facts and generating toxic text<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+InstructGPT adds a preference stage called reinforcement learning from human feedback (RLHF) after SFT, in three steps<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Step 2 needs a preference signal: a labeler sees several completions for one prompt \(x\) and ranks them, which yields pairs \((x, y_w, y_l)\), with \(y_w\) the preferred and \(y_l\) the dispreferred completion<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A reward model \(r_\theta(x,y)\), with parameters \(\theta\), outputs a scalar reward for prompt \(x\) and completion \(y\), and is trained with the following loss, where \(D\) is the comparison dataset and \(\sigma\) the logistic function<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>$$
+\mathcal{L}(\theta) = -\frac{1}{\binom{K}{2}}\,\mathbb{E}_{(x,y_w,y_l)\sim D}\left[\log\sigma\left(r_\theta(x,y_w)-r_\theta(x,y_l)\right)\right]
+$$</p>
+<p>Here labelers ranked \(K\) responses per prompt, with \(K\) between 4 and 9, and the factor \(1/\binom{K}{2}\) averages over the pairs per prompt<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This pairwise loss follows the Bradley-Terry preference model, in which the reward difference gives the log odds that one response is preferred to the other<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Step 3 optimizes the policy \(\pi_\phi^{RL}\), with parameters \(\phi\), using PPO (proximal policy optimization) against the reward, with a per-token KL penalty to the SFT model<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>$$
+\mathbb{E}_{(x,y)\sim D_{\pi_\phi^{RL}}}\left[r_\theta(x,y)-\beta\log\frac{\pi_\phi^{RL}(y\mid x)}{\pi^{SFT}(y\mid x)}\right]+\gamma\,\mathbb{E}_{x\sim D_{pretrain}}\left[\log\pi_\phi^{RL}(x)\right]
+$$</p>
+<p>Here \(\beta\) is the KL coefficient, \(\gamma\) the pretraining loss coefficient and \(D_{pretrain}\) the pretraining distribution<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Setting \(\gamma\) to zero gives the PPO model, while the pretraining term gives PPO-ptx, which the paper calls InstructGPT by default<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Outputs from the 1.3B InstructGPT model were preferred to outputs from the 175B GPT-3, despite over 100x fewer parameters<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+InstructGPT models show improvements in truthfulness over GPT-3<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+RLHF caused performance regressions on public datasets such as SQuAD, DROP, HellaSwag and WMT 2015 French to English translation, an effect the authors call an alignment tax<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Mixing pretraining updates into PPO reduced these regressions, though the PPO-ptx model still lags GPT-3 on DROP, SQuADv2 and translation<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+These are experimental results on the authors' own prompt distribution, with about 40 contractors as labelers<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The RLHF pipeline trains several models and samples from the policy during training, which makes it complex and computationally costly<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The DPO authors describe RLHF as complex and often unstable, which motivates DPO, a method that optimizes the same KL-constrained objective with a simple classification loss<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<h2>Preference tuning II: DPO and its successors</h2>
+<p>DPO starts from the same KL-constrained reward maximization objective as RLHF: maximize \(\mathbb{E}_{x\sim D,\,y\sim\pi_\theta(y|x)}[r(x,y)] - \beta\,\mathbb{D}_{KL}[\pi_\theta(y|x)\,\|\,\pi_{ref}(y|x)]\), where \(r\) is a reward function, \(\pi_\theta\) is the policy being trained, \(\pi_{ref}\) is the reference policy (the SFT model) and \(\beta\) controls the deviation from \(\pi_{ref}\)<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Its optimal policy has the closed form \(\pi_r(y|x)=\frac{1}{Z(x)}\pi_{ref}(y|x)\exp\left(\frac{1}{\beta}r(x,y)\right)\), where \(Z(x)\) is a partition function summing over responses \(y\)<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The paper notes that even with the maximum likelihood estimate of the reward, estimating \(Z(x)\) is still expensive, which makes this representation hard to utilize in practice<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Taking logarithms and rearranging expresses the reward through its optimal policy and the reference policy, \(r(x,y)=\beta\log\frac{\pi_r(y|x)}{\pi_{ref}(y|x)}+\beta\log Z(x)\), and because the Bradley-Terry model depends only on reward differences, \(Z(x)\) cancels<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Substituting this into the Bradley-Terry preference probability \(p^*(y_w\succ y_l|x)=\sigma(r^*(x,y_w)-r^*(x,y_l))\), where \(y_w\) is the chosen response, \(y_l\) the rejected one and \(\sigma\) the logistic function, gives \(\mathcal{L}_{DPO}(\pi_\theta;\pi_{ref})=-\mathbb{E}_{(x,y_w,y_l)\sim D}\left[\log\sigma\left(\beta\log\frac{\pi_\theta(y_w|x)}{\pi_{ref}(y_w|x)}-\beta\log\frac{\pi_\theta(y_l|x)}{\pi_{ref}(y_l|x)}\right)\right]\)<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The term \(\hat r_\theta(x,y)=\beta\log\frac{\pi_\theta(y|x)}{\pi_{ref}(y|x)}\) is the implicit reward, so the loss is a binary cross-entropy on implicit reward differences, with no explicit reward model and no RL loop<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The gradient raises the likelihood of \(y_w\) and lowers that of \(y_l\), weighted by how wrongly the implicit reward orders the pair, and the paper reports that a naive version without this weighting can make the model degenerate<sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+DPO was tested on controlled IMDb sentiment generation, where it gives the highest reward for each KL value<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+On TL;DR summarization, GPT-4 judged win rates reached about 61% at temperature 0 for DPO versus 57% for PPO<sup id="fnref12:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+On single-turn dialogue from the Anthropic Helpful and Harmless data, DPO was the only computationally efficient method that improved over the preferred completions<sup id="fnref13:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+SimPO identifies two problems with DPO's implicit reward: it needs a reference model during training, and it mismatches the likelihood used at generation, since only about 50% of training triples satisfy the reward ranking together with the likelihood ranking<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+SimPO replaces the reward with the length-normalized average log probability \(r_{SimPO}(x,y)=\frac{\beta}{|y|}\sum_{i=1}^{|y|}\log\pi_\theta(y_i|x,y_{&lt;i})\), where \(|y|\) is the response length and \(\beta\) scales the reward, so no reference model is needed<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Removing length normalization has the most negative impact in the paper's ablation<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+SimPO adds a target reward margin \(\gamma&gt;0\) to the Bradley-Terry objective, \(p(y_w\succ y_l|x)=\sigma(r(x,y_w)-r(x,y_l)-\gamma)\), which gives the loss \(\mathcal{L}_{SimPO}(\pi_\theta)=-\mathbb{E}\left[\log\sigma\left(\frac{\beta}{|y_w|}\log\pi_\theta(y_w|x)-\frac{\beta}{|y_l|}\log\pi_\theta(y_l|x)-\gamma\right)\right]\)<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The effect of \(\gamma\) is empirical: reward accuracy rises with \(\gamma\), while the AlpacaEval 2 win rate first increases and then decreases<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+On AlpacaEval 2 and Arena-Hard, chat benchmarks, SimPO outperforms DPO by up to 6.4 and 7.5 points, respectively<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Against a vanilla DPO implementation in the Llama-3-Base setting, SimPO cuts run time by roughly 20% and GPU memory by about 10%<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The SimPO paper names IPO, KTO and ORPO among its baselines and describes each briefly: IPO formulates a target reward margin similar to SimPO, KTO learns from non-paired preference data, and ORPO uses a reference-free odds ratio term<sup id="fnref8:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<h2>What data each method needs: format, amount, and quality versus quantity</h2>
+<p>The data a method needs depends on the signal it trains on, and the sources give concrete formats and sizes for each.
+Supervised fine-tuning uses instruction and response pairs, and the FLAN work verbalizes many tasks as natural-language instructions via templates, with ten templates per dataset in its ablations<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Preference methods need comparison data: for RLHF, a reward model is trained on rankings of several model outputs per prompt, and DPO takes triples of a prompt, a chosen response and a rejected response<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref14:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+For InstructGPT, the SFT set had 11,295 labeler-written and 1,430 customer training prompts, while the reward model set had 6,623 labeler and 26,584 customer training prompts, with K ranked outputs (4 to 9) per prompt<sup id="fnref25:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The PPO (reinforcement learning) set had 31,144 training and 16,185 validation customer prompts, and the sources give no DPO-specific dataset sizes<sup id="fnref26:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Quality versus quantity is the other axis, and the evidence here is experimental.
+LIMA fine-tuned a 65B LLaMA model on 1,000 curated prompts and responses, and its responses were equivalent or preferred to GPT-4 in 43% of cases in a human study, on one model family and one evaluation setup<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In 7B ablations, filtered Stack Exchange data scored 3.83 against 3.49 for unfiltered data, and doubling the training set did not improve response quality<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+QLoRA reports the same pattern: a 9k-sample dataset (OASST1) outperformed a 450k-sample dataset (FLAN v2, subsampled) on chatbot performance<sup id="fnref18:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The LIMA authors hypothesize, as their Superficial Alignment Hypothesis, that knowledge is learned almost entirely during pretraining and that alignment mainly teaches the format for interacting with users<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+This is their hypothesis, not a result the experiments prove.
+The LIMA results are on chat-style evaluations, and the authors list costly example construction and lack of robustness to unlucky samples or adversarial prompts as limitations<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>What it costs: memory, hardware and time</h2>
+<p>Fine-tuning changes weights, and the memory that takes is the main practical cost.
+Full fine-tuning updates every weight, so each task needs its own complete copy of the model<sup id="fnref19:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On GPT-3 175B, LoRA cuts training VRAM from 1.2TB to 350GB, a roughly threefold reduction in GPU memory, and a rank-4 checkpoint adapting only the query and value projections shrinks from 350GB to 35MB<sup id="fnref20:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Most of the memory footprint for LLM finetuning comes from activation gradients rather than from the learned LoRA parameters<sup id="fnref19:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+QLoRA stores the frozen base model in 4-bit precision and fine-tunes a 65B model on a single 48GB GPU, where regular 16-bit fine-tuning needs more than 780GB<sup id="fnref20:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The Hugging Face documentation says that only adapter parameters are stored in GPU memory, with the base model weights loaded in lower precision, which makes fine-tuning on consumer GPUs practical<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+A pre-trained model can be shared and used to build many small LoRA modules for different tasks, which reduces storage and task-switching overhead<sup id="fnref21:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Merging the trainable matrices with the frozen weights at deployment introduces no inference latency, whereas adapter layers add latency<sup id="fnref22:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+RLHF needs several models and sampling from the policy during training, whereas DPO needs no sampling, and SimPO drops the reference model<sup id="fnref15:7"><a class="footnote-ref" href="#fn:7">7</a></sup><sup id="fnref9:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+None of these sources gives a dollar-cost calculation, so cost must be estimated from memory and training time for each specific setup.</p>
+<h2>When fine-tuning beats prompting or retrieval, and when it does not</h2>
+<p>Fine-tuning is not always the right answer, and three questions help decide.
+First, is the gap one of behavior or of knowledge?</p>
+<p>Fine-tuning changes behavior, style and instruction-following: the FLAN model, instruction-tuned on over 60 NLP datasets, surpasses zero-shot 175B GPT-3 on 20 of 25 datasets<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+InstructGPT's outputs from a 1.3B model were preferred to those of 175B GPT-3<sup id="fnref27:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+LIMA reached strong performance from 1,000 examples, and its authors read this through their Superficial Alignment Hypothesis, a hypothesis rather than a finding of these sources<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Second, how often does the information change?
+The Fine-Tuning or Retrieval paper compares unsupervised fine-tuning with retrieval-augmented generation (RAG) on knowledge-intensive tasks across different topics<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+RAG consistently outperformed unsupervised fine-tuning, both for existing knowledge encountered during training and for entirely new knowledge<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The same paper finds that LLMs struggle to learn new factual information through unsupervised fine-tuning, and that exposing them to numerous variations of the same fact could alleviate this (experimental)<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<p>Third, how much data and compute do you have?
+LIMA's 1,000 curated examples sufficed for a style-level change on one model family, whereas InstructGPT relied on labeler demonstrations and rankings from about 40 contractors<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup><sup id="fnref28:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Prompting needs no training and is the cheapest first test; this is general practice, not a finding of these sources.</p>
+<p>Fine-tuning carries risks to check before and after training.
+InstructGPT showed performance regressions against GPT-3 on public datasets such as SQuAD, DROP and HellaSwag, which the authors called an alignment tax<sup id="fnref29:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Mixing PPO updates with updates on the pretraining distribution (PPO-ptx) greatly reduced these regressions without compromising labeler preference scores<sup id="fnref30:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+On the CrowS bias dataset, Guanaco-65B follows the biased pattern of the LLaMA base model on several categories<sup id="fnref21:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The QLoRA authors caution that benchmark results may not generalize, since performance likely depends on how similar the finetuning data is to the benchmark<sup id="fnref22:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>In short, fine-tune for behavior and format, retrieve for facts that change, and check regressions on held-out benchmarks either way.</p>
+<h2>Side-by-side comparison of the main approaches</h2>
+<p>Full fine-tuning updates every weight, while LoRA, QLoRA, adapters and prefix or prompt tuning keep the base weights frozen and train a small added set<sup id="fnref23:5"><a class="footnote-ref" href="#fn:5">5</a></sup><sup id="fnref23:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The first group of choices is which parameters change; the second is what signal trains them, and the two combine.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Trained or changed</th>
+<th>Signal and data</th>
+<th>Memory / compute</th>
+<th>Inference overhead</th>
+<th>Strengths</th>
+<th>Main limitation</th>
+<th>Evidence status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Full fine-tuning</td>
+<td>All weights</td>
+<td>Any (usually SFT)</td>
+<td>Highest</td>
+<td>None</td>
+<td>Maximum flexibility</td>
+<td>Full model copy per task</td>
+<td>Experimental<sup id="fnref29:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>LoRA</td>
+<td>Low-rank update BA on frozen weights</td>
+<td>Any (usually SFT)</td>
+<td>Far fewer trainable parameters</td>
+<td>None after merging</td>
+<td>Matches or exceeds full fine-tuning on reported tasks</td>
+<td>Assumes low intrinsic rank</td>
+<td>Derived (method); experimental (results)<sup id="fnref30:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>QLoRA</td>
+<td>LoRA on a 4-bit frozen base</td>
+<td>SFT on instruction datasets</td>
+<td>Lowest GPU memory of the LoRA family</td>
+<td>Not stated</td>
+<td>Matches 16-bit LoRA on reported benchmarks</td>
+<td>Tested models and benchmarks only</td>
+<td>Experimental<sup id="fnref26:4"><a class="footnote-ref" href="#fn:4">4</a></sup></td>
+</tr>
+<tr>
+<td>Adapters</td>
+<td>Added bottleneck layers</td>
+<td>Any (usually SFT)</td>
+<td>Small trainable set</td>
+<td>Extra layers add latency</td>
+<td>Modular per-task modules</td>
+<td>Added latency</td>
+<td>Experimental<sup id="fnref31:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Prefix / prompt tuning</td>
+<td>Continuous prefix or prompt vectors</td>
+<td>Any (usually SFT)</td>
+<td>Small trainable set</td>
+<td>Added tokens use sequence length</td>
+<td>Very few parameters</td>
+<td>Drops with many special tokens</td>
+<td>Experimental<sup id="fnref32:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>SFT / instruction tuning</td>
+<td>Training objective, applied to any row above</td>
+<td>Instruction and response pairs</td>
+<td>Set by chosen parameters</td>
+<td>Set by chosen parameters</td>
+<td>Teaches instruction following</td>
+<td>Imitates demonstrations</td>
+<td>Experimental<sup id="fnref31:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>RLHF with PPO</td>
+<td>Policy, against a learned reward with KL penalty</td>
+<td>Demonstrations plus ranked comparisons</td>
+<td>High: reward model, sampling, RL loop</td>
+<td>None</td>
+<td>Preference gains</td>
+<td>Complex and unstable</td>
+<td>Experimental<sup id="fnref32:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref19:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>DPO</td>
+<td>Policy, by classification loss on pairs</td>
+<td>Prompt, chosen, rejected pairs</td>
+<td>Lower: no reward model or sampling</td>
+<td>None</td>
+<td>Simple, RL-free</td>
+<td>Reward mismatch with generation</td>
+<td>Derived (loss); experimental (results)<sup id="fnref20:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>SimPO</td>
+<td>Policy, by length-normalized reward with margin</td>
+<td>Prompt, chosen, rejected pairs</td>
+<td>Lower still: no reference model</td>
+<td>None</td>
+<td>Beats DPO on reported benchmarks</td>
+<td>Chat benchmarks with a judge</td>
+<td>Derived (objective); experimental (results)<sup id="fnref12:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Prompting</td>
+<td>Nothing; the input changes</td>
+<td>Examples in context</td>
+<td>Inference only</td>
+<td>Longer prompts</td>
+<td>No training</td>
+<td>Limited by context length</td>
+<td>General practice</td>
+</tr>
+<tr>
+<td>Retrieval-augmented generation</td>
+<td>Nothing; documents added at inference</td>
+<td>Documents as context</td>
+<td>Inference plus retrieval</td>
+<td>Retrieval step per query</td>
+<td>Better than unsupervised fine-tuning for new facts</td>
+<td>Depends on retrieval quality</td>
+<td>Experimental<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>QLoRA plus SFT and LoRA plus DPO are examples of such combinations.</p>
+<h2>Worked example: a small LoRA fine-tune</h2>
+<p>This section is a first run you can execute on one GPU, using the TRL and PEFT libraries<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The TRL documentation's example uses Qwen2-0.5B and the trl-lib/Capybara dataset, and the commands below follow it<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The sources give no benchmark results for this exact example, so the steps and checks below are a plan, not a reported outcome.</p>
+<pre><code class="language-bash">pip install trl[peft]
+pip install bitsandbytes   # only needed for QLoRA
+</code></pre>
+<p>The simplest run uses the TRL script with LoRA flags, and the learning rate is 2.0e-4, about 10 times the 2.0e-5 base rate for full SFT<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The rank is set to 32 and lora_alpha to 16, and the script writes the adapter to the output directory<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>&lt;!-- not run: needs a GPU and a download of the model and dataset, which the sandbox does not run --&gt;</p>
+<pre><code class="language-bash">python trl/scripts/sft.py \
+  --model_name_or_path Qwen/Qwen2-0.5B \
+  --dataset_name trl-lib/Capybara \
+  --learning_rate 2.0e-4 \
+  --num_train_epochs 1 \
+  --per_device_train_batch_size 2 \
+  --gradient_accumulation_steps 8 \
+  --use_peft \
+  --lora_r 32 \
+  --lora_alpha 16 \
+  --output_dir Qwen2-0.5B-SFT-LoRA
+</code></pre>
+<p>The same run in Python passes a LoraConfig to the trainer and adds target_modules=["q_proj", "v_proj"], which the CLI run leaves at its default<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The rank r sets the dimension of the matrices B and A, so it sets how many parameters the update can use, and lora_alpha scales the update by alpha/r<sup id="fnref24:5"><a class="footnote-ref" href="#fn:5">5</a></sup><sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Because B starts at zero, the adapted model begins as the base model<sup id="fnref25:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The dropout of 0.05 is the documented default for lora_dropout, and task_type CAUSAL_LM is the documented value for language modeling<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Targeting the attention projections is the documented minimal choice, while "all-linear" applies LoRA to every linear layer and uses more memory<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>&lt;!-- not run: needs a GPU and a download of the model and dataset, which the sandbox does not run --&gt;</p>
+<pre><code class="language-python">from datasets import load_dataset
+from peft import LoraConfig
+from trl import SFTConfig, SFTTrainer
+
+dataset = load_dataset(&quot;trl-lib/Capybara&quot;, split=&quot;train&quot;)
+
+peft_config = LoraConfig(
+    r=32,
+    lora_alpha=16,
+    lora_dropout=0.05,
+    bias=&quot;none&quot;,
+    task_type=&quot;CAUSAL_LM&quot;,
+    target_modules=[&quot;q_proj&quot;, &quot;v_proj&quot;],
+)
+args = SFTConfig(learning_rate=2.0e-4, num_train_epochs=1,
+                 per_device_train_batch_size=2, gradient_accumulation_steps=8,
+                 output_dir=&quot;Qwen2-0.5B-SFT-LoRA&quot;)
+trainer = SFTTrainer(model=&quot;Qwen/Qwen2-0.5B&quot;, args=args,
+                     train_dataset=dataset, peft_config=peft_config)
+trainer.train()
+trainer.save_model(&quot;Qwen2-0.5B-SFT-LoRA&quot;)
+</code></pre>
+<p>To switch to QLoRA, load the base model in 4-bit NF4 with double quantization and keep the LoRA settings unchanged<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The 4-bit base weights stay frozen while only the adapters are trained, with bfloat16 compute<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref24:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>&lt;!-- not run: needs bitsandbytes and a CUDA GPU --&gt;</p>
+<pre><code class="language-python">import torch
+from transformers import BitsAndBytesConfig
+
+bnb_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type=&quot;nf4&quot;,
+    bnb_4bit_compute_dtype=torch.bfloat16,
+    bnb_4bit_use_double_quant=True,
+)
+# pass quantization_config=bnb_config to SFTTrainer, alongside peft_config
+</code></pre>
+<p>Watch the training loss: it should fall over the run, and a loss that stops falling or rises suggests a learning rate or data problem, which is general practice and not a documented finding.
+After training, the adapter is saved as a few megabytes, and merge_and_unload folds it into the base weights for inference without extra latency<sup id="fnref11:6"><a class="footnote-ref" href="#fn:6">6</a></sup><sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+For evaluation, which the sources do not specify for this example, a general practice is to compare base and tuned outputs on held-out prompts, check standard benchmarks for regressions, and use pairwise judging, as the LIMA authors did with a human interface<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The QLoRA paper found chatbot benchmarks unreliable, so judge outputs on your own prompts as well<sup id="fnref25:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<h2>Summary and self-check questions</h2>
+<p>Supervised fine-tuning uses demonstrations; preference tuning uses response comparisons<sup id="fnref16:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Parameter-efficient methods choose which weights to update, independently of the training objective<sup id="fnref26:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+LoRA freezes pretrained weights and learns low-rank updates, cutting trainable parameters about 10,000-fold for GPT-3 175B<sup id="fnref27:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+LIMA's 1,000-example results support its authors' hypothesis that most knowledge comes from pretraining<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+DPO learns directly from preferences; SimPO uses a reference-free, length-normalized reward<sup id="fnref17:7"><a class="footnote-ref" href="#fn:7">7</a></sup><sup id="fnref10:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Fine-tune for behavior; consider retrieval for new facts<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup><sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<ul>
+<li>Why is \(B\) initialized to zero in LoRA, and what does that guarantee at the start of training<sup id="fnref28:5"><a class="footnote-ref" href="#fn:5">5</a></sup>?</li>
+<li>What does the DPO loss replace from the RLHF pipeline<sup id="fnref18:7"><a class="footnote-ref" href="#fn:7">7</a></sup>?</li>
+<li>Why does DPO need a reference model while SimPO does not, and what does SimPO use instead for its reward<sup id="fnref11:8"><a class="footnote-ref" href="#fn:8">8</a></sup>?</li>
+<li>How did diversity and quality affect LIMA's ablation results<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>For a new fact, when would you pick retrieval over fine-tuning<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C. L., Mishkin, P., Zhang, C., Agarwal, S., Slama, K., Ray, A., et al. (2022). <em>Training language models to follow instructions with human feedback</em>. arXiv preprint 2203.02155. Cited at pages 1, 2, 3, 4, 7, 8, 9, 15.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref30:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref31:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref32:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Wei, J., Bosma, M., Zhao, V. Y., Guu, K., Yu, A. W., Lester, B., Du, N., Dai, A. M., Le, Q. V. (2021). <em>Finetuned Language Models Are Zero-Shot Learners</em>. arXiv preprint 2109.01652. Cited at pages 1, 2, 3, 4, 6, 7.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Zhou, C., Liu, P., Xu, P., Iyer, S., Sun, J., Mao, Y., Ma, X., Efrat, A., Yu, P., Yu, L., et al. (2023). <em>LIMA: Less Is More for Alignment</em>. arXiv preprint 2305.11206. Cited at pages 1, 2, 6.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Dettmers, T., Pagnoni, A., Holtzman, A., Zettlemoyer, L. (2023). <em>QLoRA: Efficient Finetuning of Quantized LLMs</em>. arXiv preprint 2305.14314. Cited at pages 1, 3, 4, 5, 6, 8, 14, 15, 16, 23, 24.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., Chen, W. (2021). <em>LoRA: Low-Rank Adaptation of Large Language Models</em>. arXiv preprint 2106.09685. Cited at pages 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 26.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref30:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref31:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref32:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/docs/trl/peft_integration"><em>PEFT Integration · Hugging Face</em></a>. huggingface.co (official).&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Rafailov, R., Sharma, A., Mitchell, E., Ermon, S., Manning, C. D., Finn, C. (2023). <em>Direct Preference Optimization: Your Language Model is Secretly a Reward Model</em>. arXiv preprint 2305.18290. Cited at pages 1, 2, 3, 4, 5, 8, 9.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Meng, Y., Xia, M., Chen, D. (2024). <em>SimPO: Simple Preference Optimization with a Reference-Free Reward</em>. arXiv preprint 2405.14734. Cited at pages 1, 3, 4, 5, 7, 8, 10.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/learn/llm-course/en/chapter11/4"><em>LoRA (Low-Rank Adaptation) · Hugging Face</em></a>. huggingface.co (official).&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/papers/2312.05934"><em>Paper page - Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs</em></a>. huggingface.co (reference).&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>

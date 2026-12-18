@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/fine-tuning.html",
+  "title": "Fine-Tuning and Adapting Large Language Models: Supervised Tuning, Low-Rank Adaptation and Preference Tuning, with a Worked Example",
+  "date": "2026-12-17",
+  "summary": "For an AI practitioner who knows how a language model works inside (attention, next-token training) but has never fine-tuned one: the big picture: what adapting a pretrained model means; supervised fine-tuning and instruction tuning: how it differs from pretraining; parameter-efficient fine-tuning: LoRA, adapters, prefix and prompt tuning; qLoRA: fine-tuning on a quantized base model; preference tuning I: RLHF and why it exists; preference tuning II: DPO and its successors; what data each method needs: format, amount, and quality versus quantity; what it costs: memory, hardware and time; when fine-tuning beats prompting or retrieval, and when it does not; side-by-side comparison of the main approaches; worked example: a small LoRA fine-tune; from 10 sources, every cited statement checked (75% of a sampled audit fully supported).",
+  "chapter": 55
+ },
+ {
   "href": "/static/agentswarm/llm-inside.html",
   "title": "How a Large Language Model Works Inside: From Text In to Text Out",
   "date": "2026-12-17",
