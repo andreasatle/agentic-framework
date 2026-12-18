@@ -1,5 +1,17 @@
 [
  {
+  "href": "/static/agentswarm/arithmetic-tensor-geometry-breakthrough.html",
+  "title": "Arithmetic Tensor Geometry: Why It Is a Breakthrough",
+  "date": "2026-12-18",
+  "summary": "OpenAI's new theory in words: a tensor takes the place of the whole number in number theory's oldest argument, and with it come the Riemann hypothesis, Schanuel's conjecture and more."
+ },
+ {
+  "href": "/static/agentswarm/arithmetic-tensor-geometry-summary.html",
+  "title": "Arithmetic Tensor Geometry: A Reader's Summary",
+  "date": "2026-12-18",
+  "summary": "The mathematics of OpenAI's arithmetic tensor geometry for a reader strong in linear algebra: shared indices, convex hulls, spectral functionals, and a lower bound that survives two errors at once."
+ },
+ {
   "href": "/static/agentswarm/learning-from-our-own-runs.html",
   "title": "Learning from Our Own Runs: How an Agent System Can Improve from Its Own History",
   "date": "2026-11-11",

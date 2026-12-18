@@ -1,0 +1,179 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Arithmetic Tensor Geometry: Why It Is a Breakthrough</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}</style></head><body>
+<h1>Arithmetic Tensor Geometry: Why It Is a Breakthrough</h1>
+<p class="note">An essay written by Claude (Anthropic) on 18 December 2026, from OpenAI's December 2026 preprints in openai/math; the agent swarm did not write it. The ideas in words, without formulas; a companion to <a href="/static/agentswarm/arithmetic-tensor-geometry-summary.html">the mathematical summary</a>. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2 id="the-breakthrough-in-one-paragraph">The breakthrough in one
+paragraph</h2>
+<p>For more than a century, number theory’s most powerful arguments have
+ended the same way: build a whole number, show it isn’t zero, and use
+the fact that a nonzero whole number is at least one. Arithmetic tensor
+geometry replaces that whole number with a tensor, a multi-dimensional
+array that can encode an entire computation. Where the old argument
+ended with “this number would have to be smaller than one”, the new one
+ends with “this computation would need less communication than geometry
+allows”. A tensor carries vastly more structure than a single number, so
+arguments that used to stall now go through. That is why one paper from
+11 December sits underneath OpenAI’s proofs of the Riemann hypothesis,
+Schanuel’s conjecture and a run of other famous problems.</p>
+<h2 id="the-wall-number-theory-kept-hitting">The wall number theory kept
+hitting</h2>
+<p>The classical argument is beautiful and limited. To prove that π is
+not a fraction, you assume it is, use that to build a whole number, and
+squeeze it: the construction shows it is not zero, and estimates show it
+is smaller than one. Impossible, so π is not a fraction. Variations of
+this squeeze prove that e and π are transcendental, and much more.</p>
+<p>Number theorists measure “small” in two ways, and the squeeze uses
+both. A number is small in the everyday sense when it is close to zero.
+It is small in the arithmetic sense when it is divisible by a high power
+of a prime: 1,048,576 is huge in the everyday sense, but tiny “at the
+prime 2”, because it is two multiplied by itself twenty times.
+Divisibility pushes a nonzero number up, size estimates push it down,
+and the contradiction comes from the squeeze.</p>
+<p>The wall is that a single number carries a single quantity. The great
+open questions ask about whole families of possibilities at once. Is
+there <em>any</em> polynomial relation between e and π? Is there
+<em>any</em> stretch of numbers with persistently too many primes? A
+single number built for one possibility says nothing about the others.
+For decades, the best results answered such questions one case at a
+time, and the general statements stayed out of reach.</p>
+<h2 id="the-new-object-computation-on-a-table">The new object:
+computation on a table</h2>
+<p>Picture several computers placed at points on a table. Each can do
+anything it likes with its own data, for free. What costs something is
+communication: a wire between two computers costs its length. If three
+computers must share the same piece of information, the cheapest
+arrangement costs a definite amount, set by the triangle they form. In
+general, sharing information among a group costs according to the
+outline of the shape the group makes on the table.</p>
+<p>A tensor can be read as exactly such a spread-out computation, and
+the November companion paper proved that this geometric cost is a sound
+way to measure any tensor. Local work never lowers it. It adds up
+correctly when computations run side by side or are repeated. It sees
+obstructions that ordinary matrix rank misses entirely. This builds on
+Strassen’s theory of tensors from the 1980s, but the geometry, measuring
+tensors by where their pieces sit in space, is the new ingredient.</p>
+<h2 id="the-key-property-the-cost-cant-be-cheated">The key property: the
+cost can’t be cheated</h2>
+<p>The 11 December paper proves that the geometric cost survives
+sloppiness of exactly the two kinds number theory produces. Approximate
+a computation with an error that is small in the everyday sense, and at
+the same time another error that may be enormous but is divisible by a
+high power of two. Even with both kinds of slack, you can’t save on
+communication.</p>
+<p>This is what makes the tensor fit the lock. Number theory’s standard
+machine views an object from every possible angle (its “places”) and
+adds up what it sees. What comes out is always partly small in the
+everyday sense and partly divisible by a high power of a prime. Until
+now the machine had to end with a single number. Now it can end with a
+tensor, and the finishing move is the geometric cost bound. Number
+theory gains a new kind of auxiliary object, one that can hold an entire
+structure.</p>
+<h2 id="what-it-unlocks">What it unlocks</h2>
+<h3 id="the-riemann-hypothesis">The Riemann hypothesis</h3>
+<p>Fifty years ago, Stepanov and Bombieri found a short proof of the
+Riemann hypothesis’s analogue for curves over finite fields. Their
+method is a budget argument. Build one object that vanishes at every
+point being counted, many times over. Its total size has a fixed budget,
+so there can’t be too many points. On curves, a symmetry of finite
+fields hands you both ingredients for free: an object that is guaranteed
+not to be zero, and many vanishings at every point.</p>
+<p>Mathematicians have long tried to run the same argument for the
+ordinary whole numbers, where the Riemann hypothesis says the primes are
+spread as evenly as possible. It always broke. Each prime has its own
+symmetry, and they don’t cooperate. You can build one huge number
+divisible by many primes at once, but you can’t make each prime count
+many times without either blowing the budget or losing the guarantee
+that the object isn’t zero.</p>
+<p>OpenAI’s proof of the extended Riemann hypothesis gets past this with
+the tensor. It borrows the symmetry of one helper prime, works digit by
+digit in that prime’s base, and replaces “the object is not zero” with
+“the tensor’s geometric rank still goes up”. Arithmetic tensor geometry
+is precisely the tool that can measure that rise while everything is
+being reduced modulo primes. It places the tensor’s indices in the
+plane, chooses which terms to keep, and makes every prime count many
+times while the measured rank keeps rising with each extra digit. If the
+primes had a persistent excess anywhere, that rise would have to vanish.
+It can’t, so the Riemann hypothesis holds, for every number field, with
+the classical hypothesis as the special case of the whole numbers.</p>
+<h3 id="ruling-out-every-relation-at-once">Ruling out every relation at
+once</h3>
+<p>Schanuel’s conjecture is the master statement about the exponential
+function: it says when numbers and their exponentials can be tied
+together by polynomial equations. Almost every open question about
+whether famous constants are related follows from it. With arithmetic
+tensor geometry, OpenAI’s papers prove it, both in the familiar complex
+setting and in its prime-by-prime analogue. Consequences that were long
+out of reach include:</p>
+<ul>
+<li><strong>e and π are algebraically independent.</strong> No
+polynomial equation with whole-number coefficients connects them.
+Before, nobody could even say whether e + π is irrational.</li>
+<li><strong>The odd zeta values are independent.</strong> π, ζ(3), ζ(5)
+and so on are all unrelated, and Zagier’s formula counting multiple zeta
+values holds. Before, ζ(3) was known to be irrational (Apéry, 1978), and
+for ζ(5) not even that.</li>
+<li><strong>The four exponentials conjecture,</strong> a smaller
+relative of Schanuel that had stood open on its own.</li>
+<li><strong>Leopoldt’s conjecture</strong> (open since 1962) and the
+Gross–Kuz’min conjecture, about units in number fields, for every number
+field and every prime.</li>
+<li><strong>Mumford–Tate for abelian varieties,</strong> a central
+question about the symmetries of geometric objects.</li>
+<li><strong>Tarski’s question:</strong> the theory of the real numbers
+with the exponential function is decidable. There is an algorithm that
+settles every statement in that language.</li>
+</ul>
+<p>What made these impossible before was exactly the wall above: each
+needed a single argument that excludes infinitely many possible
+relations at once. A tensor can encode all the candidate relations
+together, and the cost bound excludes them together.</p>
+<h3 id="computation">Computation</h3>
+<p>The geometry also works in its home field, the study of how cheaply
+things can be computed. The companion papers use it to pin down the
+exponent of matrix multiplication at exactly 9/4, with a lower bound
+matching the upper one, settling a problem open since 1969. They also
+use it for a bound on sunflowers, a classic problem in combinatorics.
+Lower bounds are the hardest results in this field, because they must
+defeat every possible algorithm, including ones nobody has thought of. A
+cost that geometry fixes in advance, and that no rewriting can lower, is
+exactly what such bounds need.</p>
+<h2 id="why-it-generalises">Why it generalises</h2>
+<p>The deepest pattern here is a translation between two worlds. In
+number theory, the question is whether something can be approximated too
+well. In complexity theory, the question is whether something can be
+computed too cheaply. Arithmetic tensor geometry turns the first into
+the second: a number-theoretic approximation that is too good becomes a
+computation that is too cheap, and geometry forbids that.</p>
+<p>It also bridges a famous gap inside mathematics itself. Many theorems
+were proved long ago for polynomials and finite fields but stayed open
+for whole numbers. The Riemann hypothesis for curves against the Riemann
+hypothesis itself is one example; the abc theorem for polynomials
+(Mason–Stothers) against the abc conjecture for integers is another. The
+polynomial proofs rely on tools, such as derivatives and the Frobenius
+symmetry, that the integers lack. The tensor supplies a substitute that
+works for whole numbers. It is no coincidence that OpenAI’s proof of abc
+appeared on the same day.</p>
+<p>Wherever a proof needs an object that is “provably not zero, yet
+small in every sense”, and a single number is too weak to carry the
+argument, arithmetic tensor geometry is now a candidate. That covers a
+large part of number theory’s open problems, and the lower-bound
+problems of complexity theory besides.</p>
+<h2 id="a-theory-built-by-an-ai">A theory built by an AI</h2>
+<p>There is one more first here. Arithmetic tensor geometry is a new
+mathematical theory, not a clever proof inside an existing one, and it
+was built by an AI system, which then used it to settle problems people
+had worked on for generations.</p>
+<p><em>Status: the papers are OpenAI preprints, not yet reviewed;
+several final theorems come with Lean formalisations.</em></p>
+</body></html>

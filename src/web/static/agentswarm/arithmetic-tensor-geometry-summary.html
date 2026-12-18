@@ -1,0 +1,295 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Arithmetic Tensor Geometry: A Reader's Summary</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}</style></head><body>
+<h1>Arithmetic Tensor Geometry: A Reader's Summary</h1>
+<p class="note">An essay written by Claude (Anthropic) on 18 December 2026, from OpenAI's preprint <em>Arithmetic tensor geometry</em> (openai/math, 11 December 2026) and its companion papers; the agent swarm did not write it. For a reader who knows linear algebra and numerical analysis well and no number theory. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<p><strong>What this is.</strong> A summary of one paper, <em>Arithmetic
+tensor geometry</em> (OpenAI, openai/math repository, 11 December 2026,
+86 pages), for a reader who knows linear algebra and numerical analysis
+well and no number theory. It follows the paper’s introduction, its
+first part and its main statements; the companion essay <a href="/static/agentswarm/arithmetic-tensor-geometry-breakthrough.html"><em>Why It Is a Breakthrough</em></a> tells the same story in words.</p>
+<h2 id="the-question-in-one-picture">1. The question in one picture</h2>
+<p>Take two bilinear and trilinear forms in which an index <span
+class="math inline">\(j\in\{1,2\}\)</span> is summed:</p>
+<p><span class="math display">\[x_1y_1+x_2y_2 \qquad\text{and}\qquad
+x_1w_1y_1+x_2w_2y_2 .\]</span></p>
+<p>Put the inputs at points of an auxiliary plane: on the left <span
+class="math inline">\(x\)</span> and <span
+class="math inline">\(y\)</span> a unit apart, on the right <span
+class="math inline">\(x,y,w\)</span> at the corners of a unit
+equilateral triangle. On the left the index is shared by two points; on
+the right the <em>same</em> index is shared by three.</p>
+<p>The paper charges a shared index the <strong>half perimeter of the
+convex hull</strong> of the points that use it, times <span
+class="math inline">\(\log_2\)</span> of the number of values it takes.
+The left form costs <span class="math inline">\(1\)</span> (the
+segment’s length), the right one <span
+class="math inline">\(3/2\)</span> (half the triangle’s perimeter). The
+question is whether any clever rewriting, even an approximate one, can
+share an index among three points more cheaply than that. The paper’s
+answer is no, and the “even approximately” part, in a very particular
+arithmetic sense, is what is new.</p>
+<h2 id="the-objects">2. The objects</h2>
+<ul>
+<li><strong>A tensor on a point set.</strong> A finite set <span
+class="math inline">\(S\)</span> of points in the plane, a
+finite-dimensional vector space at each point, and a tensor in their
+tensor product. All factors at one point are grouped together.</li>
+<li><strong>Restriction.</strong> Apply a separate linear map at each
+point. This is the only operation allowed for free: it models local
+computation, with no communication between points.</li>
+<li><strong>A shared index.</strong> For <span
+class="math inline">\(I\subseteq S\)</span>, the diagonal <span
+class="math inline">\(D_I(d)=\sum_{j=1}^d \bigotimes_{x\in I}
+e_j\)</span> records one index of size <span
+class="math inline">\(d\)</span> used at every point of <span
+class="math inline">\(I\)</span>. When <span
+class="math inline">\(|I|=2\)</span> it is a <strong>wire</strong>, and
+<span class="math inline">\(D_I(d)\)</span> is just the <span
+class="math inline">\(d\times d\)</span> identity matrix.</li>
+<li><strong>Cost.</strong> For a product of independent shared indices
+<span class="math inline">\(Y=\bigotimes_\nu D_{I_\nu}(d_\nu)\)</span>,
+<span class="math display">\[w(Y)=\sum_\nu \Delta(I_\nu)\,\log_2
+d_\nu,\]</span> where <span class="math inline">\(\Delta(I)\)</span> is
+half the perimeter of the convex hull of <span
+class="math inline">\(I\)</span> (the length, for a segment). For a wire
+of unit length, <span class="math inline">\(w=\log_2
+d=\log_2(\text{rank})\)</span>.</li>
+</ul>
+<p><strong>A formula a numerical analyst will recognise.</strong> Draw a
+standard Gaussian vector <span class="math inline">\(g\)</span> in the
+plane, project the points onto it, and sweep a threshold <span
+class="math inline">\(t\)</span> along the line: each threshold splits
+the points into two groups, a <em>cut</em>, and flattening the tensor
+across the cut gives a matrix. Average <span
+class="math inline">\(\log_2\)</span> of that matrix’s rank over
+thresholds and directions (with the normalisation <span
+class="math inline">\(\sqrt{2\pi}/2\)</span>). For a product of shared
+indices this integral is exactly <span
+class="math inline">\(w(Y)\)</span>, because <span
+class="math display">\[\Delta(I)=\sqrt{2\pi}\;\mathbb E\,\max_{x\in I}
+g\cdot x ,\]</span> the <strong>mean width</strong> of the convex hull,
+which in the plane is half its perimeter. So the cost is an averaged log
+matrix rank over all ways of cutting the plane by a line. (The paper
+credits this formula to Zhou, and the width by cuts to Bryant and
+Tupper.)</p>
+<h2 id="why-matrix-ranks-are-not-enough">3. Why matrix ranks are not
+enough</h2>
+<p>If the cost were only the averaged cut rank, it would be easy to
+compute and to bound. The trouble is sums. At each cut, the rank of a
+sum is at most the sum of the ranks, but <em>which</em> summand
+dominates can change from cut to cut, so the integral of a sum is not
+bounded by the larger integral plus a constant. The paper’s example:
+points at <span class="math inline">\(0,1,2\)</span> on a line, a <span
+class="math inline">\(d\)</span>-valued index joining the first two and
+another joining the last two. Each alone integrates to <span
+class="math inline">\(\log_2 d\)</span>; their direct sum integrates to
+<span class="math inline">\(2\log_2(d+1)\)</span>, far more than <span
+class="math inline">\(\log_2 d\)</span> plus a constant.</p>
+<p>Cut ranks also miss obstructions entirely. On the triangle, the
+three-point diagonal <span
+class="math inline">\(Y=D_{\{x,w,y\}}(d)\)</span> and the <em>little
+Coppersmith–Winograd tensor</em> <span class="math inline">\(U\)</span>
+(famous from matrix multiplication algorithms) both have rank <span
+class="math inline">\(d\)</span> across every cut. Yet <span
+class="math inline">\(U\)</span> is a sum of three wires, each with a
+fixed vector at its third point, and its true cost is about <span
+class="math inline">\(\log_2(d-1)+\tfrac32\log_2 3\)</span>, against
+<span class="math inline">\(\tfrac32\log_2 d\)</span> for <span
+class="math inline">\(Y\)</span>. The gap grows without bound in <span
+class="math inline">\(d\)</span> while all cut ranks agree.</p>
+<p>The fix is to measure tensors with <strong>spectral
+functionals</strong>, from Strassen’s theory of the asymptotic spectrum
+of tensors (1980s). A spectral functional <span
+class="math inline">\(F\)</span> is a real-valued measure of a tensor
+with four properties: it cannot increase under restriction, it is
+multiplicative under tensor products, additive under direct sums, and
+equal to one on a simple (rank-one) tensor. Additivity on direct sums
+gives exactly the sum law that cut ranks lack: the value of a sum of
+<span class="math inline">\(m\)</span> terms is at most the largest term
+plus <span class="math inline">\(\log m\)</span>.</p>
+<p>The companion paper of 24 November (<em>Euclidean geometry in the
+asymptotic spectrum of tensors</em>) proves that such functionals exist
+for points placed anywhere in Euclidean space, with value exactly <span
+class="math inline">\(\Delta(I)\log d\)</span> on a shared index. That
+is the <strong>geometric tensor functional</strong>. Everything below
+builds on it.</p>
+<h2 id="what-this-paper-adds-stability-under-two-errors-at-once">4. What
+this paper adds: stability under two errors at once</h2>
+<p>Approximate many copies of <span class="math inline">\(Y\)</span>:
+<span class="math display">\[Y^{\otimes n}=Z_n+G_n+L_n ,\]</span></p>
+<ul>
+<li><span class="math inline">\(Z_n\)</span> is the “cheap”
+approximation: a sum of <span class="math inline">\(2^{o(n)}\)</span>
+restrictions of products of wires, with entries that are integer
+multiples of <span class="math inline">\(2^{-b_n}\)</span> (few
+fractional binary places);</li>
+<li><span class="math inline">\(G_n\)</span> has entries divisible by
+<span class="math inline">\(2^{q_n}\)</span>, as large as you like in
+size;</li>
+<li><span class="math inline">\(L_n\)</span> is small in the Euclidean
+sense: <span class="math inline">\(\|L_n\|_F/\|Y\|_F^n\to
+0\)</span>.</li>
+</ul>
+<p><strong>Main result (Theorem 1.1 and Corollary 1.2).</strong> If
+<span class="math inline">\(b_n/q_n\to 0\)</span>, then some product of
+wires in <span class="math inline">\(Z_n\)</span> has weighted wire
+length at least <span class="math inline">\(n\,w(Y)-o(n)\)</span>.
+Approximation buys nothing per copy. On the triangle: sharing <span
+class="math inline">\(n\)</span> bits among three corners needs at least
+<span class="math inline">\(3n/2-o(n)\)</span> bits of wire capacity in
+some summand, however the two errors are spent.</p>
+<p>The two errors are of opposite kinds. <span
+class="math inline">\(L\)</span> is small in the ordinary (archimedean)
+sense; <span class="math inline">\(G\)</span> is small in the 2-adic
+sense (divisible by a high power of 2) but may be huge in norm. Neither
+error alone is the point; the bound must survive both at once, which is
+what a number-theory argument produces (section 5).</p>
+<p><strong>The one-cut version, which shows the mechanism (Theorem
+2.1).</strong> Fix a cut where <span class="math inline">\(Y\)</span>’s
+flattening has rank <span class="math inline">\(r\)</span>, and suppose
+<span class="math inline">\(Y=Z+G+E\)</span> with <span
+class="math inline">\(Z\in 2^{-b}\mathbb Z\)</span>, <span
+class="math inline">\(G\in 2^q\mathbb Z\)</span> entrywise and <span
+class="math inline">\(\|E\|_F\le\epsilon\|Y\|_F\)</span>. Then the
+flattening of <span class="math inline">\(Z\)</span> has rank <span
+class="math display">\[R\ \ge\
+(1-\epsilon^2)\,r\,\frac{q-\log_2\!\bigl(1+\epsilon/\sqrt{1-\epsilon^2}\bigr)}{q+b}.\]</span>
+The proof is pure linear algebra. Find an identity block of the
+flattening where the norm error is small; there <span
+class="math inline">\(Z+G=I-E_0\)</span> has rank <span
+class="math inline">\(s\ge(1-\epsilon^2)r\)</span>, so some <span
+class="math inline">\(s\times s\)</span> minor <span
+class="math inline">\(D\)</span> is nonzero. Expand <span
+class="math inline">\(D\)</span> row by row, taking each row from <span
+class="math inline">\(Z\)</span> or from <span
+class="math inline">\(G\)</span>: terms with more than <span
+class="math inline">\(R\)</span> rows from <span
+class="math inline">\(Z\)</span> vanish, and every other term is an
+integer multiple of <span class="math inline">\(2^{q(s-R)-bR}\)</span>.
+A nonzero such number has <span class="math inline">\(|D|\ge
+2^{q(s-R)-bR}\)</span>. From above, <span
+class="math inline">\(|D|\le(1+\epsilon\sqrt{r/s})^s\)</span> by the
+singular values. Comparing the two bounds gives the inequality:
+<strong>divisibility bounds a determinant from below, norms bound it
+from above.</strong> That is the classical engine of Diophantine
+approximation, here applied to a minor.</p>
+<p>The single-cut bound does not integrate into the full result, for the
+reason in section 3 (sums), so the paper needs the spectral functionals
+and a long argument (Parts II and III) to carry the two-error stability
+over to them.</p>
+<h2 id="why-arithmetic-the-trace-argument">5. Why “arithmetic”: the
+trace argument</h2>
+<p>Classical transcendence and approximation proofs often run like this.
+Build an algebraic number from your data, multiply by a cleverly chosen
+<span class="math inline">\(\xi\)</span>, and take the <strong>field
+trace</strong>, the sum over all embeddings of the number field into
+<span class="math inline">\(\mathbb C\)</span>. The trace is an integer.
+Arrange it to be nonzero and divisible by <span
+class="math inline">\(2^q\)</span>, so its absolute value is at least
+<span class="math inline">\(2^q\)</span>. Then show each conjugate term
+is small. Contradiction.</p>
+<p>The paper does the same with tensors. Let <span
+class="math inline">\(T\)</span> be a tensor with entries in a number
+field <span class="math inline">\(K\)</span>, and suppose that at one
+embedding <span class="math inline">\(\iota\)</span>, <span
+class="math inline">\(\iota(T)\)</span> is extremely close to a product
+of shared indices <span class="math inline">\(X\)</span>. At other
+places of <span class="math inline">\(K\)</span> (other embeddings into
+<span class="math inline">\(\mathbb C\)</span>, or <span
+class="math inline">\(p\)</span>-adic completions), suppose <span
+class="math inline">\(T\)</span> has cheap approximations: ones whose
+spectral value is at most <span class="math inline">\(w(X)-g\)</span>
+for a fixed gap <span class="math inline">\(g&gt;0\)</span>. Taking the
+trace of <span class="math inline">\(\xi\,T^{\otimes t}\)</span>
+recombines all of these. It gives <span class="math inline">\(X^{\otimes
+t}\)</span> as a cheap tensor plus an error divisible by a power of 2
+plus a small error, which is exactly what section 4 forbids.</p>
+<p><strong>The transfer theorems (Section 16: one for other complex
+embeddings, one through a finite prime)</strong> turn this into
+statements of the form: <em>an algebraic tensor of bounded height cannot
+be extremely close to <span class="math inline">\(X\)</span> at one
+embedding while being cheaply approximable, to many bits, at a set of
+other places of positive total weight.</em> This is Diophantine
+approximation with “how far is this number from that one” replaced by
+“how much wire does this tensor need”. Section 17 shows how to produce
+the needed cheap certificates when the approximant comes from a product
+of matrices (a circuit).</p>
+<h2 id="what-it-is-used-for">6. What it is used for</h2>
+<p>This paper proves the tensor bound and the transfer theorems only.
+The headline results are in companion papers that cite it, and listed in
+the papers’ own summaries:</p>
+<ul>
+<li><strong>Adelic comparison for tensors</strong> (11 December) extends
+the <em>product formula</em> of number theory, which says the absolute
+values of a nonzero rational number at all places multiply to one, to
+tensor measurements. It then applies this to Hodge filtrations.</li>
+<li><strong>The family “Arithmetic tensor geometry, periods and
+transcendence”</strong> claims, among others:
+<ul>
+<li>Schanuel’s conjecture (complex and <span
+class="math inline">\(p\)</span>-adic); in particular <span
+class="math inline">\(e\)</span> and <span
+class="math inline">\(\pi\)</span> are algebraically independent;</li>
+<li>the four exponentials conjecture;</li>
+<li><span class="math inline">\(\pi,\zeta(3),\zeta(5),\dots\)</span>
+algebraically independent, and Zagier’s dimension formula for multiple
+zeta values;</li>
+<li>the Leopoldt and Gross–Kuz’min conjectures;</li>
+<li>Mumford–Tate for abelian varieties;</li>
+<li>decidability of the real exponential field (Tarski’s question).</li>
+</ul></li>
+<li><strong>Elsewhere</strong> OpenAI posts proofs of the extended
+Riemann hypothesis and the abc conjecture the same day; the Riemann
+proof uses arithmetic tensor geometry for its key step (see the
+companion essay).</li>
+<li><strong>The complexity side</strong>, through the November paper’s
+geometry (not this one’s arithmetic part): the matrix multiplication
+exponent and a sunflower bound.</li>
+</ul>
+<p>Any one of these would be a landmark.</p>
+<h2 id="why-it-matters">7. Why it matters</h2>
+<p><strong>What is new</strong>, in one sentence: a measure of tensors
+that is geometric (indices placed in space, cost by convex hulls),
+additive in the right way for sums, and <em>stable under being
+approximated both in size and in divisibility at once</em>. That last
+property is what lets it plug into the trace method of number
+theory.</p>
+<p><strong>Why that is useful.</strong> Most deep results in both fields
+are <em>lower bounds</em>, statements that something cannot be done
+cheaply, and lower bounds are notoriously hard:</p>
+<ul>
+<li>In complexity theory: no faster matrix multiplication, no small
+circuit.</li>
+<li>In number theory: no polynomial relation among <span
+class="math inline">\(e\)</span> and <span
+class="math inline">\(\pi\)</span>, no too-good approximation.</li>
+</ul>
+<p>This framework gives one tool for both, with a translation between
+them: an approximation that is too good at one place would yield a
+tensor computation cheaper than its geometry allows. Its value is less
+any single theorem than the bridge, which lets lower-bound technology
+from algebraic complexity (Strassen’s spectrum, border rank) be used in
+transcendence theory, and the reverse.</p>
+<p><strong>For a numerical analyst, the closest familiar idea</strong>
+is approximate rank: how much rank does it take to approximate a matrix
+or tensor to a given accuracy? This paper’s bound is an approximate-rank
+lower bound that is averaged over all geometric cuts, holds per copy as
+copies multiply, and tolerates an additional error that is huge in norm
+but divisible by a large power of two. Uses in numerical computation,
+such as lower bounds for approximate tensor-network contractions, are an
+open direction the paper does not take up.</p>
+<p><em>Status: OpenAI preprints, not yet reviewed; several final
+theorems come with Lean formalisations, the general tensor bounds of
+this paper are not among them.</em></p>
+</body></html>
