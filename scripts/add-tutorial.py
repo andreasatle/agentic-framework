@@ -4,10 +4,11 @@ what the page says about itself (its reader, its sections, its sources and its a
 you want a better one. Adding a run again replaces its files and entry. The site search picks the document up
 at the next deploy, whose restart rebuilds the index.
 
-    uv run python scripts/add-tutorial.py ~/agentswarm-runs/<name> [chapter]
+    uv run python scripts/add-tutorial.py ~/agentswarm-runs/<name> [chapter | topic]
 
 A chapter places it in the AI engineering series (a sort key with gaps: 10, 20, ...; see tutorials.py); adding a
-run again keeps the chapter it had.
+run again keeps the chapter it had. A topic (research, mathematics, practice, beyond; see TOPICS in tutorials.py)
+puts a tutorial outside the series on that shelf of the Writing page; adding it again keeps its topic.
 """
 
 import datetime
@@ -21,6 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "src/web/static/agentswarm"
 LISTING = ROOT / "src/web/tutorials.json"
+sys.path.insert(0, str(ROOT / "src"))
+from web.tutorials import TOPICS  # noqa: E402
 
 
 class RunPage:
@@ -70,9 +73,10 @@ class RunPage:
 class WritingPage:
     """The writing page's listing and files for one run, written and committed together."""
 
-    def __init__(self, run: Path, chapter: int | None = None) -> None:
+    def __init__(self, run: Path, chapter: int | None = None, topic: str | None = None) -> None:
         self.run = run.expanduser().resolve()
         self.chapter = chapter
+        self.topic = topic
         self.name = self.run.name
         self.page = RunPage(self.run)
 
@@ -121,6 +125,7 @@ class WritingPage:
         earlier = next((e for e in listed if e["href"] == href), {})
         entries = [e for e in listed if e["href"] != href]
         chapter = self.chapter if self.chapter is not None else earlier.get("chapter")
+        topic = self.topic if self.topic is not None else earlier.get("topic")
         title = self.page.title()
         entry = {
             "href": href,
@@ -130,6 +135,8 @@ class WritingPage:
         }
         if chapter is not None:
             entry["chapter"] = chapter
+        elif topic is not None:
+            entry["topic"] = topic
         LISTING.write_text(
             json.dumps([entry, *entries], indent=1, ensure_ascii=False) + "\n"
         )
@@ -137,6 +144,12 @@ class WritingPage:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and not sys.argv[2].isdigit()):
+    topics = {key for key, _, _ in TOPICS}
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and not (sys.argv[2].isdigit() or sys.argv[2] in topics)):
         sys.exit(__doc__)
-    WritingPage(Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) == 3 else None).add()
+    place = sys.argv[2] if len(sys.argv) == 3 else None
+    WritingPage(
+        Path(sys.argv[1]),
+        int(place) if place is not None and place.isdigit() else None,
+        place if place is not None and not place.isdigit() else None,
+    ).add()

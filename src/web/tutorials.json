@@ -31,25 +31,29 @@
   "href": "/static/agentswarm/seo-small-sites.html",
   "title": "Search Engine Optimization in 2026 for a Small Personal or Technical Website: A Developer's Tutorial",
   "date": "2026-12-16",
-  "summary": "For a developer who runs their own personal or technical website and is not a search engine optimization specialist: what SEO is, and how to tell good evidence from noise; how Google finds, stores and ranks a page: crawling, indexing, serving; technical basics: robots.txt, sitemaps, canonical URLs and redirects; checking that your pages are indexed: Search Console and the site: search; titles, headings, meta descriptions and snippets: what Google actually uses; structured data: what it is, which types matter, how to validate it; page speed and Core Web Vitals; links and content quality: crawlable links, anchor text, helpful content, E-E-A-T and spam; aI search: what changes for being found and cited, and which crawlers to allow; common SEO myths: what Google says versus what the industry claims; side by side: comparing the main levers and the main search surfaces; from 10 sources, every cited statement checked (60% of a sampled audit fully supported)."
+  "summary": "For a developer who runs their own personal or technical website and is not a search engine optimization specialist: what SEO is, and how to tell good evidence from noise; how Google finds, stores and ranks a page: crawling, indexing, serving; technical basics: robots.txt, sitemaps, canonical URLs and redirects; checking that your pages are indexed: Search Console and the site: search; titles, headings, meta descriptions and snippets: what Google actually uses; structured data: what it is, which types matter, how to validate it; page speed and Core Web Vitals; links and content quality: crawlable links, anchor text, helpful content, E-E-A-T and spam; aI search: what changes for being found and cited, and which crawlers to allow; common SEO myths: what Google says versus what the industry claims; side by side: comparing the main levers and the main search surfaces; from 10 sources, every cited statement checked (60% of a sampled audit fully supported).",
+  "topic": "practice"
  },
  {
   "href": "/static/agentswarm/agentic-misalignment.html",
   "title": "Agentic Misalignment: Deception, Manipulation and Hidden Communication in Large Language Model Agents",
   "date": "2026-12-15",
-  "summary": "For an AI practitioner who builds with LLMs and agents but has not followed AI safety research: what agentic misalignment is and why it matters to builders; what lab evaluations have shown: agents as insider threats; alignment faking and sleeper agents: can deception survive training?; the speculative case: a superintelligence that talks its way out; hidden channels: steganography and secret collusion; multi-agent risks: what is identified, shown and argued; detecting and preventing: monitoring, control, logging, permissions, paraphrasing; comparing the approaches side by side; from 6 sources, every cited statement checked (90% of a sampled audit fully supported)."
+  "summary": "For an AI practitioner who builds with LLMs and agents but has not followed AI safety research: what agentic misalignment is and why it matters to builders; what lab evaluations have shown: agents as insider threats; alignment faking and sleeper agents: can deception survive training?; the speculative case: a superintelligence that talks its way out; hidden channels: steganography and secret collusion; multi-agent risks: what is identified, shown and argued; detecting and preventing: monitoring, control, logging, permissions, paraphrasing; comparing the approaches side by side; from 6 sources, every cited statement checked (90% of a sampled audit fully supported).",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/rl-agentic.html",
   "title": "What Gets Learned in Agentic Systems: A Tutorial on Reinforcement Learning for Weights, Statistics, Memory and Prompts",
   "date": "2026-12-15",
-  "summary": "For an AI practitioner who builds with LLMs and agents, knows the basics of machine learning, but has not studied reinforcement learning: what reinforcement learning means once there is an agent; learning weights from preferences: reward models, PPO and DPO; learning weights from verifiable rewards: GRPO, reasoning models and agents trained end to end; learning statistics: bandits and model routers; learning text memory: Reflexion and verbal reinforcement; learning prompts: DSPy and OPRO as search; how each approach overfits or fails; the approaches side by side; from 10 sources, every cited statement checked (55% of a sampled audit fully supported)."
+  "summary": "For an AI practitioner who builds with LLMs and agents, knows the basics of machine learning, but has not studied reinforcement learning: what reinforcement learning means once there is an agent; learning weights from preferences: reward models, PPO and DPO; learning weights from verifiable rewards: GRPO, reasoning models and agents trained end to end; learning statistics: bandits and model routers; learning text memory: Reflexion and verbal reinforcement; learning prompts: DSPy and OPRO as search; how each approach overfits or fails; the approaches side by side; from 10 sources, every cited statement checked (55% of a sampled audit fully supported).",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/ai-roi.html",
   "title": "Getting Real Returns from AI: A Tutorial for Business Leaders",
   "date": "2026-12-13",
-  "summary": "For a manager at a mid-size company deciding how to invest in AI, without the vendor claims: what the evidence says about actual returns (most pilots show no measurable effect on profit), what field experiments show about productivity (large but uneven gains, biggest for less experienced staff), what a company needs in place (data, processes, skills, governance), how to measure ROI against a baseline, why pilots fail to scale, governance and risk with NIST's framework, and how to choose where to invest; from 7 sources, every cited statement checked (85% of a sampled audit fully supported)."
+  "summary": "For a manager at a mid-size company deciding how to invest in AI, without the vendor claims: what the evidence says about actual returns (most pilots show no measurable effect on profit), what field experiments show about productivity (large but uneven gains, biggest for less experienced staff), what a company needs in place (data, processes, skills, governance), how to measure ROI against a baseline, why pilots fail to scale, governance and risk with NIST's framework, and how to choose where to invest; from 7 sources, every cited statement checked (85% of a sampled audit fully supported).",
+  "topic": "practice"
  },
  {
   "href": "/static/agentswarm/prompt-engineering.html",
@@ -69,25 +73,29 @@
   "href": "/static/agentswarm/abc-lean.html",
   "title": "Is abc Proved? The abc Conjecture, Mochizuki's IUT, and What Lean Can and Cannot Settle",
   "date": "2026-12-11",
-  "summary": "An explainer with a verdict: what the abc conjecture says and why it matters, what is proved without inter-universal Teichmüller theory, what the Scholze–Stix dispute over Corollary 3.12 is about, Joshi's proposed repair, and the Lean formalization efforts of Mochizuki's group and Project LANA, with what a formal proof could and could not settle; from 16 sources, every cited statement checked (85% of a sampled audit fully supported)."
+  "summary": "An explainer with a verdict: what the abc conjecture says and why it matters, what is proved without inter-universal Teichmüller theory, what the Scholze–Stix dispute over Corollary 3.12 is about, Joshi's proposed repair, and the Lean formalization efforts of Mochizuki's group and Project LANA, with what a formal proof could and could not settle; from 16 sources, every cited statement checked (85% of a sampled audit fully supported).",
+  "topic": "mathematics"
  },
  {
   "href": "/static/agentswarm/every-swirl.html",
   "title": "Resolving Every Swirl: Is Next-Token Prediction the Wrong Way to Learn a World Model?",
   "date": "2026-12-10",
-  "summary": "A position essay: a model's intelligence is the structure it learns inside, and next-token prediction builds it the long way round, like a direct numerical simulation that resolves every swirl of a turbulent flow, where predicting in representation space would be the large-eddy simulation. LeCun's argument, JEPA from I-JEPA to V-JEPA 2 and LeJEPA, how VICReg and SIGReg avoid collapse, the evidence that LLMs do learn world models, where the turbulence analogy breaks, and tests for a world-model claim; from 14 sources, every cited statement checked (75% of a sampled audit fully supported)."
+  "summary": "A position essay: a model's intelligence is the structure it learns inside, and next-token prediction builds it the long way round, like a direct numerical simulation that resolves every swirl of a turbulent flow, where predicting in representation space would be the large-eddy simulation. LeCun's argument, JEPA from I-JEPA to V-JEPA 2 and LeJEPA, how VICReg and SIGReg avoid collapse, the evidence that LLMs do learn world models, where the turbulence analogy breaks, and tests for a world-model claim; from 14 sources, every cited statement checked (75% of a sampled audit fully supported).",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/scaling-wall.html",
   "title": "Where the Wall Is: Scaling as a Staircase of Sigmoids",
   "date": "2026-12-10",
-  "summary": "A position essay: every exponential is a sigmoid, so the question is not whether scaling flattens but where each curve's plateau is and whether a new method starts a new curve. Scaling laws and diminishing returns, the limits of data, compute, energy and money, model collapse, test-time compute and RL reasoning as new curves, the emergence-as-mirage objection, and tests for a claim that scaling has or has not hit a wall; from 13 sources, every cited statement checked (85% of a sampled audit fully supported)."
+  "summary": "A position essay: every exponential is a sigmoid, so the question is not whether scaling flattens but where each curve's plateau is and whether a new method starts a new curve. Scaling laws and diminishing returns, the limits of data, compute, energy and money, model collapse, test-time compute and RL reasoning as new curves, the emergence-as-mirage objection, and tests for a claim that scaling has or has not hit a wall; from 13 sources, every cited statement checked (85% of a sampled audit fully supported).",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/rsi-requirements.html",
   "title": "What Recursive Self-Improvement Requires: A Test for the Claim",
   "date": "2026-12-09",
-  "summary": "A position essay: an AI is its structure and its weights, so tuning prompts, tools or training within a fixed architecture is self-improvement but not recursive; RSI needs a system that redesigns its own architecture, each version a better designer, with a trustworthy signal of improvement. Tested against Good, the Gödel machine, AlphaZero, neural architecture search, STOP, the Darwin Gödel Machine, AlphaEvolve and G-Zero, with the strongest objections; from 12 sources, every cited statement checked (65% of a sampled audit fully supported)."
+  "summary": "A position essay: an AI is its structure and its weights, so tuning prompts, tools or training within a fixed architecture is self-improvement but not recursive; RSI needs a system that redesigns its own architecture, each version a better designer, with a trustworthy signal of improvement. Tested against Good, the Gödel machine, AlphaZero, neural architecture search, STOP, the Darwin Gödel Machine, AlphaEvolve and G-Zero, with the strongest objections; from 12 sources, every cited statement checked (65% of a sampled audit fully supported).",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/local-coding-models.html",
@@ -135,78 +143,91 @@
   "href": "/static/agentswarm/principia-to-lean.html",
   "title": "From Principia Mathematica to Lean: How a Century of Logic Led to Machine-Checked Mathematics",
   "date": "2026-11-22",
-  "summary": "The road from Russell's paradox and Principia Mathematica through Hilbert's programme, Gödel's incompleteness theorems, Church and Turing on decidability and the Curry-Howard correspondence to Automath, Coq and Lean, from 12 sources found by web search; every cited statement checked against its source."
+  "summary": "The road from Russell's paradox and Principia Mathematica through Hilbert's programme, Gödel's incompleteness theorems, Church and Turing on decidability and the Curry-Howard correspondence to Automath, Coq and Lean, from 12 sources found by web search; every cited statement checked against its source.",
+  "topic": "mathematics"
  },
  {
   "href": "/static/agentswarm/lean-why-agents.html",
   "title": "Why Lean Makes AI Agents Effective at Mathematics, and What Other Fields Would Need to Match It",
   "date": "2026-11-21",
-  "summary": "Why a cheap, trustworthy checker makes AI agents so effective in mathematics: verifiable rewards, search against a verifier, discovery systems such as FunSearch and AlphaEvolve, reward hacking, and what software, science, engineering and law would need to make the same progress, from 14 sources; every cited statement checked against its source."
+  "summary": "Why a cheap, trustworthy checker makes AI agents so effective in mathematics: verifiable rewards, search against a verifier, discovery systems such as FunSearch and AlphaEvolve, reward hacking, and what software, science, engineering and law would need to make the same progress, from 14 sources; every cited statement checked against its source.",
+  "topic": "mathematics"
  },
  {
   "href": "/static/agentswarm/lean-for-agents.html",
   "title": "Lean for Engineers: From Lean 1 to Lean 4 and mathlib, and Why Proof Assistants Suit Agents",
   "date": "2026-11-21",
-  "summary": "What a proof assistant is, how Lean evolved to Lean 4 and mathlib, Liquid Tensor and Fermat's Last Theorem, and why Lean suits AI agents, opening with Levent Alpöge's claimed Lean proof of the Riemann Hypothesis, from 11 sources; every cited statement checked against its source."
+  "summary": "What a proof assistant is, how Lean evolved to Lean 4 and mathlib, Liquid Tensor and Fermat's Last Theorem, and why Lean suits AI agents, opening with Levent Alpöge's claimed Lean proof of the Riemann Hypothesis, from 11 sources; every cited statement checked against its source.",
+  "topic": "mathematics"
  },
  {
   "href": "/static/agentswarm/data-governance.html",
   "title": "Data Governance: A Thematic Literature Study for Practitioners",
   "date": "2026-11-20",
-  "summary": "Definitions, organisational models, data quality and stewardship, privacy and regulation, and governing data for AI, from 8 sources; every cited statement checked against its source."
+  "summary": "Definitions, organisational models, data quality and stewardship, privacy and regulation, and governing data for AI, from 8 sources; every cited statement checked against its source.",
+  "topic": "practice"
  },
  {
   "href": "/static/agentswarm/ai-in-software-engineering.html",
   "title": "What the Documented Cases Show: AI in Software Engineering and IT Operations, Measured and Unmeasured",
   "date": "2026-11-13",
-  "summary": "Copilot experiments and field studies, Google's and Cloudflare's AI code review, Amazon's Java upgrades, incident root-causing at Microsoft, and a trial where experienced developers were slower with AI, from 8 sources; every cited statement checked against its source."
+  "summary": "Copilot experiments and field studies, Google's and Cloudflare's AI code review, Amazon's Java upgrades, incident root-causing at Microsoft, and a trial where experienced developers were slower with AI, from 8 sources; every cited statement checked against its source.",
+  "topic": "practice"
  },
  {
   "href": "/static/agentswarm/ai-in-finance-back-office.html",
   "title": "What AI Has Actually Done for Finance Back Offices: Documented Cases, Failures and Lessons",
   "date": "2026-11-13",
-  "summary": "Invoice processing, reconciliation and month-end close: company cases, a field study of accountants and two retracted reports, from 11 web sources; every cited statement checked against its source."
+  "summary": "Invoice processing, reconciliation and month-end close: company cases, a field study of accountants and two retracted reports, from 11 web sources; every cited statement checked against its source.",
+  "topic": "practice"
  },
  {
   "href": "/static/agentswarm/ai-in-customer-support.html",
   "title": "What AI in Customer Support Has Actually Delivered: Documented Cases, Measured Results, Claims and Reversals",
   "date": "2026-11-13",
-  "summary": "Klarna's assistant and its reversal, a field study of 5,000 support agents, Fin's resolution rates and the Air Canada chatbot ruling, from 10 web sources; every cited statement checked against its source."
+  "summary": "Klarna's assistant and its reversal, a field study of 5,000 support agents, Fin's resolution rates and the Air Canada chatbot ruling, from 10 web sources; every cited statement checked against its source.",
+  "topic": "practice"
  },
  {
   "href": "/static/agentswarm/llm-scaling-analysis.html",
   "title": "The Scaling Problem for Large Language Models: What the Evidence Shows, What It Costs, and What to Watch",
   "date": "2026-11-10",
-  "summary": "Scaling laws, data, compute and energy costs, alternatives such as JEPA, diffusion and state-space models, and the odds of a crash, from 14 sources found on the open web; every cited statement checked against its source in two rounds."
+  "summary": "Scaling laws, data, compute and energy costs, alternatives such as JEPA, diffusion and state-space models, and the odds of a crash, from 14 sources found on the open web; every cited statement checked against its source in two rounds.",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/sleep-memory-tutorial.html",
   "title": "How Sleep Shapes Memory: A Tutorial on Replay, Chemistry, Emotion and Synapses",
   "date": "2026-11-10",
-  "summary": "Replay, acetylcholine, emotion and synaptic homeostasis, from four papers; every cited statement checked against its source in two rounds."
+  "summary": "Replay, acetylcholine, emotion and synaptic homeostasis, from four papers; every cited statement checked against its source in two rounds.",
+  "topic": "beyond"
  },
  {
   "href": "/static/agentswarm/venice-guide.html",
   "title": "Venice: A Curious Traveler's Guide",
   "date": "2026-10-19",
-  "summary": "History, art, sights, islands and itineraries, from 26 Wikipedia articles; not fact-checked."
+  "summary": "History, art, sights, islands and itineraries, from 26 Wikipedia articles; not fact-checked.",
+  "topic": "beyond"
  },
  {
   "href": "/static/agentswarm/mech-interp-tutorial.html",
   "title": "Mechanistic Interpretability of Transformer Language Models",
   "date": "2026-10-19",
-  "summary": "From superposition and sparse autoencoders to circuits, activation patching and attribution graphs; fact-reviewed."
+  "summary": "From superposition and sparse autoencoders to circuits, activation patching and attribution graphs; fact-reviewed.",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/test-time-compute-tutorial.html",
   "title": "Why Thinking Longer Helps an LLM Reason, and Where It Stops",
   "date": "2026-10-18",
-  "summary": "Search, verification and reinforcement learning for reasoning, from five papers the swarm chose itself."
+  "summary": "Search, verification and reinforcement learning for reasoning, from five papers the swarm chose itself.",
+  "topic": "research"
  },
  {
   "href": "/static/agentswarm/jepa-tutorial.html",
   "title": "From Energy-Based Learning to V-JEPA 2.1",
   "date": "2026-10-18",
-  "summary": "How joint-embedding predictive architectures developed, from five papers, fact-reviewed."
+  "summary": "How joint-embedding predictive architectures developed, from five papers, fact-reviewed.",
+  "topic": "research"
  }
 ]

@@ -5,11 +5,43 @@
 
 {% block content %}
 <style>
-  /* the downloads under a tutorial's row (PDF, Markdown) */
-  .downloads { margin: 0; padding: 0 0 14px 150px; font-size: 13px; color: var(--text-3); border-bottom: 1px solid var(--line); }
-  .reveal:has(.downloads) > .post-row { border-bottom: none; padding-bottom: 8px; }
-  .downloads a { color: inherit; text-decoration: underline; }
+  /* each section folds: its title and how many documents it holds, one click opens it in place (2026-12-18) */
+  details.shelf { border-bottom: 1px solid var(--line); }
+  details.shelf > summary { list-style: none; cursor: pointer; padding: 20px 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: baseline; }
+  details.shelf > summary::-webkit-details-marker { display: none; }
+  details.shelf > summary h2 { margin: 0; font-size: 1.25rem; }
+  details.shelf > summary h2::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--text-3); transition: transform .15s; }
+  details.shelf[open] > summary h2::before { transform: rotate(90deg); }
+  details.shelf > summary .count { color: var(--text-3); font-size: 14px; white-space: nowrap; }
+  details.shelf > summary .about { grid-column: 1 / -1; color: var(--text-3); font-size: 14px; margin: 0 0 0 1.1em; }
+  details.shelf > .shelf-body { padding-bottom: 24px; }
+  details.shelf > .shelf-body > .muted { font-size: 14px; }
+  /* a row's downloads, on the row itself */
+  .post-list .reveal:has(> .downloads) { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  .post-list .reveal:has(> .downloads) > .post-row { flex: 1; min-width: 0; border-bottom: none; }
+  .reveal > .downloads { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+  .reveal > .downloads a { color: inherit; text-decoration: underline; }
 </style>
+{% macro rows(items, numbered=False) %}
+  <div class="post-list">
+    {% for t in items %}
+      <div class="reveal">
+        <a class="post-row" href="{{ t.href }}">
+          <time>{% if numbered %}Chapter {{ loop.index }}{% else %}{{ t.date }}{% endif %}</time>
+          <h3>{{ t.title }}</h3>
+          <span class="arrow">→</span>
+        </a>
+        {% if t.pdf or t.markdown %}<span class="downloads">{% if t.pdf %}<a href="{{ t.pdf }}" download>PDF</a>{% endif %}{% if t.pdf and t.markdown %} · {% endif %}{% if t.markdown %}<a href="{{ t.markdown }}" download>MD</a>{% endif %}</span>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% macro shelf(id, title, count, about) %}
+  <details class="shelf" id="{{ id }}">
+    <summary><h2>{{ title }}</h2><span class="count">{{ count }} document{{ "" if count == 1 else "s" }}</span><p class="about">{{ about }}</p></summary>
+    <div class="shelf-body">{{ caller() }}</div>
+  </details>
+{% endmacro %}
 <section class="page-hero">
   <div class="wrap narrow">
     <div class="breadcrumb"><a href="/">atle.dev</a> / writing</div>
@@ -19,74 +51,48 @@
   </div>
 </section>
 
-<section class="section" style="padding-top:40px">
+<section class="section" style="padding-top:24px">
   <div class="wrap narrow">
+    <p class="muted">The tutorials and guides are written by AgentSwarm from research papers, encyclopedia articles and web pages, citing them; not reviewed by an expert. Each page says how it was made and checked.</p>
     {% if series %}
-      <h2 id="ai-engineering">AI engineering, chapter by chapter</h2>
-      <p class="muted">A series covering the field, from how a language model works inside to running AI in production, written by AgentSwarm like the tutorials below and in reading order; more chapters are being written.</p>
-      <div class="post-list">
-        {% for t in series %}
-          <div class="reveal">
-            <a class="post-row" href="{{ t.href }}">
-              <time>Chapter {{ loop.index }}</time>
-              <h3>{{ t.title }}</h3>
-              <span class="arrow">→</span>
-            </a>
-          </div>
-        {% endfor %}
-      </div>
+      {% call shelf("ai-engineering", "AI engineering, chapter by chapter", series | length, "A book covering the field, from how a language model works inside to running AI in production, in reading order; more chapters are being written.") %}
+        {{ rows(series, numbered=True) }}
+      {% endcall %}
     {% endif %}
-    {% if tutorials %}
-      <h2{% if series %} style="margin-top:48px"{% endif %}>Tutorials and guides written by AgentSwarm</h2>
-      <p class="muted">Written by the agent swarm from research papers, encyclopedia articles and web pages, citing them; not reviewed by an expert. Each page says how it was made and checked.</p>
-      <div class="post-list">
-        {% for t in tutorials %}
-          <div class="reveal">
-            <a class="post-row" href="{{ t.href }}">
-              <time>{{ t.date }}</time>
-              <h3>{{ t.title }}</h3>
-              <span class="arrow">→</span>
-            </a>
-            {% if t.pdf or t.markdown %}
-            <p class="downloads">Download:{% if t.pdf %} <a href="{{ t.pdf }}" download>PDF</a>{% endif %}{% if t.pdf and t.markdown %} ·{% endif %}{% if t.markdown %} <a href="{{ t.markdown }}" download>Markdown</a>{% endif %}</p>
-            {% endif %}
-          </div>
-        {% endfor %}
-      </div>
-    {% endif %}
+    {% for s in shelves %}
+      {% call shelf(s.key, s.title, s.tutorials | length, s.about) %}
+        {{ rows(s.tutorials) }}
+      {% endcall %}
+    {% endfor %}
     {% if essays %}
-      <h2 style="margin-top:48px">Essays</h2>
-      <p class="muted">Written by Claude (Anthropic) for the AgentSwarm project, from papers and reports read on the web; not written by the swarm, and not reviewed by an expert.</p>
-      <div class="post-list">
-        {% for t in essays %}
-          <div class="reveal">
-            <a class="post-row" href="{{ t.href }}">
-              <time>{{ t.date }}</time>
-              <h3>{{ t.title }}</h3>
-              <span class="arrow">→</span>
-            </a>
-            {% if t.pdf or t.markdown %}
-            <p class="downloads">Download:{% if t.pdf %} <a href="{{ t.pdf }}" download>PDF</a>{% endif %}{% if t.pdf and t.markdown %} ·{% endif %}{% if t.markdown %} <a href="{{ t.markdown }}" download>Markdown</a>{% endif %}</p>
-            {% endif %}
-          </div>
-        {% endfor %}
-      </div>
+      {% call shelf("essays", "Essays by Claude", essays | length, "Written by Claude (Anthropic) for the AgentSwarm project, from papers and reports read on the web; not written by the swarm, and not reviewed by an expert.") %}
+        {{ rows(essays) }}
+      {% endcall %}
     {% endif %}
     {% if posts %}
-      <h2 style="margin-top:48px">Posts</h2>
-      <p class="muted">Written with an earlier agent framework of mine, the first attempt at what became AgentSwarm.</p>
-      <div class="post-list">
-        {% for p in posts %}
-          <a class="post-row reveal" href="/blog/{{ p.post_id }}">
-            <time>{{ (p.created_at | string)[:10] }}</time>
-            <h3>{{ p.title or '(untitled)' }}</h3>
-            <span class="arrow">→</span>
-          </a>
-        {% endfor %}
-      </div>
-    {% else %}
-      <p class="muted">No posts yet.</p>
+      {% call shelf("posts", "Earlier posts", posts | length, "Written with an earlier agent framework of mine, the first attempt at what became AgentSwarm.") %}
+        <div class="post-list">
+          {% for p in posts %}
+            <a class="post-row reveal" href="/blog/{{ p.post_id }}">
+              <time>{{ (p.created_at | string)[:10] }}</time>
+              <h3>{{ p.title or '(untitled)' }}</h3>
+              <span class="arrow">→</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% endcall %}
     {% endif %}
   </div>
 </section>
+<script>
+  // a link to a section (/blog#essays) opens it
+  (function () {
+    function open() {
+      var el = location.hash && document.getElementById(location.hash.slice(1));
+      if (el && el.tagName === "DETAILS") { el.open = true; el.scrollIntoView(); }
+    }
+    open();
+    window.addEventListener("hashchange", open);
+  })();
+</script>
 {% endblock %}

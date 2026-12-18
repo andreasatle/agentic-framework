@@ -44,7 +44,7 @@ from web.schemas import (
 )
 from web.security import require_admin, security
 from web.projects import PROJECTS, TOYS, get_project
-from web.tutorials import ESSAYS, SERIES, TUTORIALS
+from web.tutorials import ESSAYS, SERIES, SHELVES, TUTORIALS
 from web.search import Search
 from web import seo
 from document_writer.domain.intent.types import IntentEnvelope
@@ -929,7 +929,7 @@ async def get_blog_index(request: Request, format: str = "html"):
                 "posts": posts,
                 "essays": ESSAYS,
                 "series": SERIES,
-                "tutorials": TUTORIALS,
+                "shelves": SHELVES,
                 "include_drafts": False,
             },
         )
