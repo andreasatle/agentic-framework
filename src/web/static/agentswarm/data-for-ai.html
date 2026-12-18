@@ -1,0 +1,326 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Data for AI Systems: A Practical Tutorial on Collecting, Cleaning, Labelling, Synthesizing and Mixing Training Data</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Data for AI Systems: A Practical Tutorial on Collecting, Cleaning, Labelling, Synthesizing and Mixing Training Data</h1>
+<p class="note">Written by AgentSwarm on 18 December 2026 for an AI practitioner who knows how a language model works inside and how fine-tuning works, but has never built a training dataset, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 90% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>Why data is an engineering problem, and what a pipeline looks like</h2>
+<p>Model size is not the only lever: the data a model sees shapes what it learns, and curation choices can change downstream performance a great deal<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For a fixed compute budget, model size and training tokens should be scaled equally, so the amount of data matters as much as model size<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>A pretraining pipeline built from web crawl snapshots has stages, each preventing a specific failure.
+Collection gathers snapshots from Common Crawl, a publicly available and continually updated collection of website snapshots, because running a web scraper at scale needs significant resources and expertise<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Text extraction avoids the boilerplate and menu text that WET files retain, so FineWeb extracted text from WARC files with trafilatura<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Language identification keeps the target language, and URL blocklists remove adult content<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Quality filtering removes unnatural text such as boilerplate and gibberish, which can harm a language model's performance<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Deduplication removes repeated content such as mirrors and templated pages, which has been correlated with better performance and less memorization<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Mixing sets the proportions of the sources, a choice covered in the section on data mixtures.
+Training consumes the mixture, so any flaw left by earlier stages ends up in the model's weights.
+Decontaminated evaluation removes overlap between training data and benchmarks, so that scores are not inflated by train-test overlap<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>The ablation, which trains small models that differ only in the data and compares them on benchmarks, is the method FineWeb used to test its design choices<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The source describes its design of FineWeb as primarily empirical, built through a series of such data ablation experiments at each stage of the pipeline<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+FineWeb, a 15-trillion token dataset, was built from 96 Common Crawl snapshots by applying text extraction, base filtering, per-crawl MinHash deduplication, C4 filters and custom heuristic filters<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Collecting and cleaning: extraction, filtering and quality classifiers</h2>
+<p>Raw web text comes from Common Crawl, a publicly available and continually updated collection of website snapshots that has run since 2007<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Extraction quality matters: WET files, which are text-only versions of pages, kept too much boilerplate and menu text, so the FineWeb team extracted text from the full WARC files with the trafilatura library, which gave a clearly more performant model<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Base filtering removes content unlikely to be useful: a blocklist removes adult content, a fastText classifier keeps English text with a score of at least 0.65, and quality and repetition filters from MassiveText are applied with their original thresholds<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+As a starting point to the filtering, this base pipeline gave a performance uplift<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Heuristic quality filters act on document statistics, such as the fraction of lines ending with punctuation, the fraction of characters in duplicated lines, and the fraction of short lines<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Three of 16 candidate filters, chosen from histograms of over 50 statistics, together removed about 22% of tokens and raised the aggregate score by about 1% in 28B-token ablations<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The C4 terminal punctuation filter gave the biggest single boost but removed around 30% of tokens, so it was dropped<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Design choices are tested by ablation: models with identical architecture are trained on different versions of the data for an equal number of tokens and compared on average benchmark scores<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Each filtering comparison averaged two models trained on different random subsets with different seeds, to reduce noise from data sampling<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>FineWeb-Edu applies a model-based filter that uses a strong model's annotations as labels for training a cheaper classifier that can then score data at scale<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Llama-3-70B-Instruct scored 460,000 sampled webpages for educational quality on a scale from 0 to 5, and a linear regression on a frozen embedding model was trained on 410,000 of these annotations and validated on 50,000, treating the LLM labels as ground truth<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A minimum threshold of 3 was chosen because it gave the best trade-off between performance on knowledge- and reasoning-intensive benchmarks and performance on other benchmarks such as HellaSwag<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+At that threshold the F1 score on the validation set was 82%, and applying the classifier to 15 trillion tokens took 6,000 H100 GPU hours<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In a 1.71B-model ablation on 350 billion tokens, MMLU accuracy rose from 33% to 37% and ARC from 46% to 57%<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The classifier also shifts topics, favouring education and history while down-sampling business, finance and law<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Filtering trades quality against volume: FineWeb-Edu keeps 1.3 trillion tokens, against 15 trillion for FineWeb<sup id="fnref25:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Removing data is not free: the terminal punctuation filter helped most on its own but removed too much data, and global deduplication did not outperform per-snapshot deduplication, so more aggressive processing is not always better<sup id="fnref26:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The FineWeb authors state that most of their experiments were run at a smaller scale due to computational constraints<sup id="fnref27:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Deduplication: exact, near-duplicate and what it does to models</h2>
+<p>Duplicates arise on the web because aggregators, mirrors and templated pages repeat the same content across domains and pages<sup id="fnref28:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Lee et al. found a 61-word sentence repeated 61,036 times verbatim in the C4 training set and 61 times in its validation set<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Near-duplicates are subtler: documents identical except for names, places, dates or prices differ by a few words, so exact string matching misses them<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>The first tool, exact substring matching, builds a suffix array, a sorted list of all suffixes of the concatenated dataset, in which repeated spans appear as neighbouring entries sharing a long prefix<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The authors remove verbatim spans of at least 50 BPE tokens, so only part of a document can be removed<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The second tool, NearDup, compares whole documents with MinHash, which approximates pairwise similarity without comparing every pair directly<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Lee et al. represent each document by its set of n-grams, and the Jaccard index of two documents is the size of the intersection of their sets divided by the size of their union: \(J(d_i,d_j)=|d_i\cap d_j|/|d_i\cup d_j|\), where \(d_i\) and \(d_j\) are the n-gram sets of documents \(i\) and \(j\)<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Take two sentences of 7 words each that differ by one word, such as 'the cat sat on the mat today' and 'the dog sat on the mat today'.
+Each such sentence has 3 5-grams, so their union has \(3 + 3 - 1 = 5\) elements; since their 5-gram sets share 'sat on the mat today' only, the intersection has 1 element, giving a Jaccard index of \(1/5 = 0.20\).
+MinHash hashes each n-gram and keeps the smallest hashes as the document's signature, and there are several ways to build estimators of the Jaccard index from such signatures<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Signatures are split into \(r\) buckets of \(b\) hashes each, and two documents are a potential match if they share the same value in at least one bucket<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The probability that two documents are considered a potential match is \(1-(1-s^b)^r\), where \(s\) is their Jaccard index, \(b\) the hashes per bucket and \(r\) the number of buckets<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Lee et al. use \(b=20\) and \(r=450\), and confirm candidate pairs with edit similarity above 0.8<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+FineWeb uses 112 hash functions in 14 buckets of 8, targeting documents at least 75% similar, and keeps one random document per duplicate cluster<sup id="fnref29:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Shown by experiments, deduplication reduces memorization: over 1% of tokens emitted unprompted by a model trained on original C4 belong to memorized 50-token sequences, about ten times fewer after deduplication<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Deduplication also reduces train-test overlap, which affects over 4% of the validation set of standard datasets<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Deduplicated models reach the same or better accuracy with fewer training steps, without a rise in perplexity<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Applying MinHash globally across all 96 snapshots removed up to 90% of the oldest snapshots' data and gave only a modest uplift<sup id="fnref30:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Deduplicating each snapshot independently matched RefinedWeb, and FineWeb adopted this choice<sup id="fnref31:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The FineWeb authors hypothesise that the gain comes from removing large clusters of duplicates, so more deduplication is not always better<sup id="fnref32:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Semantic, embedding-based deduplication is not developed in these sources.</p>
+<h2>Labelling and annotation: preference data, label noise and keeping quality high</h2>
+<p>In fine-tuning, annotation supplies the examples that tell a pretrained model which behaviour is wanted<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+InstructGPT collected labeler demonstrations for supervised fine-tuning, then collected rankings of model outputs, which were used for further fine-tuning with reinforcement learning from human feedback<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+About 40 contractors were hired, and the authors screened them with a test designed to measure how well they identified sensitive content<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The authors selected labelers who agreed with researchers on flagging sensitive speech and on rankings, using soft cutoffs of 75% agreement on flagging and comparisons and a 6/7 demonstration score<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The authors collaborated closely with labelers through onboarding, detailed written instructions and a shared chat room<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Training labelers agreed with each other 72.6 ± 1.5% of the time, and held-out labelers 77.3 ± 1.3%, compared with 73 ± 4% between researchers in an earlier summarization study<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+High agreement is reassuring but does not prove that labels are right, and the authors note that how models should behave where humans disagree remains open<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>Label noise is the problem that a recorded label differs from the true label; the survey by Song et al. treats it for classifiers with a softmax output<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Let \(\tilde{y}\) be the noisy label, \(y\) the true label, and \(T_{ij}=p(\tilde{y}=j \mid y=i)\) the probability that true label \(i\) is recorded as \(j\), so the matrix \(T\) of these entries is the noise transition matrix<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Noise is symmetric (uniform) with noise rate \(\tau\) when \(T_{ii}=1-\tau\) and each wrong label is equally likely, and asymmetric (label-dependent) when a true label is more likely to be mislabelled into particular labels<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Real-world noise rates are reported to range from 8.0% to 38.5%<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Deep networks overfit noisy labels: they can fit an entire training set with any ratio of corrupted labels, which then generalizes poorly<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+In the survey's Figure 1, training accuracy on CIFAR-100 with 40% symmetric noise rises towards 100%, while test accuracy stays well below the model trained on clean data<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Networks first learn simple patterns and only later overfit noisy ones, so small-loss examples are commonly treated as clean<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The survey groups robust training methods into five families<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Robust architectures add a noise adaptation layer that models the transition matrix, but this family cannot identify false-labelled examples and its estimates are poor when the noise rate is high<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Robust regularisation, such as label smoothing or mixup, improves generalisation without reducing representational capacity<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Robust loss functions, such as mean absolute error, are noise-tolerant only under stated conditions and perform well only in simple cases with few classes<sup id="fnref11:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Loss adjustment adjusts the loss of every example, allowing full exploration of the data, but errors from false correction accumulate, especially with many classes or many mislabelled examples<sup id="fnref12:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Sample selection trains only on examples judged clean, often by small loss, but it discards all unselected examples and accumulates error when classes are ambiguous<sup id="fnref13:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Label smoothing replaces the one-hot label with \(\bar{y}(i)=(1-\alpha)\,[\tilde{y}=i]+\alpha/c\), where \([\cdot]\) is the Iverson bracket (1 if the statement holds, 0 otherwise), \(\alpha\in[0,1]\) is the smoothing degree and \(c\) is the number of classes<sup id="fnref14:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The smoothed target keeps most probability on the given label and spreads \(\alpha/c\) over the others<sup id="fnref15:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The survey is mostly about image classification, so transfer to language data is the reader's judgement<sup id="fnref16:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>Synthetic data and its risks, including model collapse</h2>
+<p>Synthetic data is text that a model generates and that is then used to train another model, or a later version of the same model<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+It is attractive when human-written data is scarce, because collecting human instruction data is costly and often lacks diversity<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Self-Instruct is a concrete recipe for generating instruction data with a language model itself, starting from 175 human-written seed tasks<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Each generated instruction is classified as a classification task or not, and instances are generated input-first or, for classification tasks, output-first, because input-first tended to produce inputs biased toward one label<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+A new instruction is kept only if its ROUGE-L similarity (a measure of word-sequence overlap) with every existing instruction is below 0.7, and heuristics remove invalid generations<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Applied to GPT3, the pipeline produced 52,445 instructions, and fine-tuning gave a 33% absolute improvement on SUPER-NATURALINSTRUCTIONS over the original model<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Quality is the weak point: in a review of 200 sampled instructions, 92% described a valid task, but only 58% of outputs were correct and acceptable<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Model collapse is a degenerative process in which models trained on data produced by earlier generations forget the true data distribution<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+In early collapse the model loses the tails of the distribution, while in late collapse it converges to a distribution with little resemblance to the original, often with very small variance<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The authors identify statistical approximation error, from finite samples, as the primary cause, and functional approximation error as secondary<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Functional approximation error has two forms: functional expressivity error, where the model class cannot represent the true distribution (for example, fitting a mixture of two Gaussians with one Gaussian), and functional approximation error proper, where the fitted model puts non-zero likelihood outside the support of the original data<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The intuition is easiest to see for a one-dimensional Gaussian \(\mathcal{N}(\mu,\sigma^2)\), where each generation is fitted to samples drawn from the previous fit<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+With \(M\) samples per generation, the mean and variance are estimated by \(\mu_{i+1}=\frac{1}{M}\sum_j X^i_j\) and \(\sigma^2_{i+1}=\frac{1}{M-1}\sum_j (X^i_j-\mu_{i+1})^2\), where \(X^i_j\) is sample \(j\) of generation \(i\)<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+With the variance held fixed, the variance of the estimated mean \(\mu_n\) grows linearly in \(n\), the same scaling as a Gaussian random walk<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>$$
+\mathrm{Var}(\mu_n) \approx \frac{\sigma^2}{M}\,n, \qquad \mathbb{E}(\mu_n)=\mu
+$$</p>
+<p>Tails disappear first because a rare state with probability \(q\) is missed by a sample of \(M\) draws, and when \(q \le 1/M\) its expected count is below 1<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The theoretical argument is proved only for simple models: a discrete distribution with exact approximation, and a single-dimensional Gaussian, plus a lower bound that rests on stated assumptions<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+For Gaussian mixture models and variational autoencoders trained from scratch, the evidence is experimental: they lost their tails and collapsed toward low-variance estimates<sup id="fnref11:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+For language models, the authors fine-tuned OPT-125m on wikitext2 across generations and observed degraded performance and a longer tail of improbable sequences; this is experimental, not proved<sup id="fnref12:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The mitigation the authors propose is to keep access to original human-generated data, since learning the tails requires real data<sup id="fnref13:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+In experiments, preserving 10% of the original data each generation led to only minor degradation, compared with larger loss when no original data was kept<sup id="fnref14:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<h2>Benchmark contamination: what it is, how to detect it, how to reduce it</h2>
+<p>Benchmark data contamination (BDC) occurs when a language model inadvertently sees evaluation benchmark information during training or fine-tuning, which leads to inflated scores that do not reflect its true capabilities<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The survey separates four levels of exposure: semantic, information (metadata or label distributions), data (test content without labels) and label (full exposure, including labels, which allows direct memorization)<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Detection gets harder as exposure becomes more abstract, so label-level leakage is the easiest to find and the most damaging<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Deduplication work found the same problem: validation examples with near-duplicates in the training set got lower perplexity (how surprised the model is by a text) than unique examples<sup id="fnref15:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>The survey groups detection methods into matching-based and comparison-based families<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Matching-based methods look for overlap between training and evaluation data, by inspecting the data or by n-gram overlap, such as the 13-gram overlap that Brown et al. associated with GPT-3 as a sign of contamination<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Membership inference tests whether the model reproduces a given text it was trained on, and example generation prompts the model to produce task examples that can be checked for overlap<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Comparison-based methods compare model outputs with the evaluation data by similarity, output distribution, perplexity or generation order<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Chronological analysis compares performance on datasets released before and after the training cutoff, so a drop after the cutoff suggests earlier exposure<sup id="fnref8:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Matching needs access to training data, which is often impractical for proprietary models, and string matching misses paraphrased leakage<sup id="fnref9:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Comparison-based methods need substantial computation, and chronological analysis cannot be applied to datasets without temporal information<sup id="fnref10:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Mitigation falls into three groups: curating new data, refactoring existing data and benchmark-free evaluation<sup id="fnref11:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Private and dynamic benchmarks keep evaluation data off the public web or refresh it over time, though new data is uncontaminated only until it enters a future pre-training corpus<sup id="fnref12:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+LLM-as-judge and human evaluation avoid fixed benchmarks, but a judge model may itself be contaminated<sup id="fnref13:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The survey considers removing contamination risk entirely impracticable<sup id="fnref14:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>The detection and mitigation methods above are surveyed experimental work<sup id="fnref15:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The one provable-style result reported is Oren et al.'s statistical test, which compares the likelihood of a benchmark's canonical ordering with a shuffled version and suggests that provable guarantees of test set contamination are possible<sup id="fnref16:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<h2>Data mixtures for pretraining and fine-tuning</h2>
+<p>A pretraining corpus is usually a mixture of several domains, such as web texts, academic papers and code, and the proportion of each domain is a tunable parameter<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Most practice tunes these proportions by heuristics, upsampling domains judged high quality or underrepresented, and such choices are hard to predict before a training run<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Data mixing laws are functional relationships that predict model performance from the mixture proportions \(r_1,\dots,r_M\) of \(M\) domains<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+A monotonic relationship between losses and the proportion of any domain would indicate that a lopsided mixture can achieve minimum loss without endeavors to balance domain proportions, which contradicts the practice<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The validation loss on domain \(i\) is modelled as an exponential of a linear combination of the proportions<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>$$
+L_i(r_1,\dots,r_M) = c_i + k_i \exp\left(\sum_{j=1}^{M} t_{ij} r_j\right)
+$$</p>
+<p>Here \(i\) indexes the validation domain whose loss is predicted, \(j\) indexes the training domain whose proportion is \(r_j\), and \(c_i\), \(k_i\) and \(t_{ij}\) are parameters to fit<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The constant \(c_i\) is loss that no change of mixture can reduce, and a negative \(t_{ij}\) means training data from domain \(j\) lowers the validation loss on domain \(i\)<sup id="fnref7:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The form was found by conjecture and then verification, and the authors selected the candidate with low fitting error and fewer coefficients<sup id="fnref8:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Fitting the mixing law directly at the target size is too expensive, so the authors nest it with scaling laws<sup id="fnref9:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The pipeline trains small models on each candidate mixture, fits a power law in training steps and one in model size, and then fits the mixing law to the predicted losses at the target scale<sup id="fnref10:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+For a 1B model trained on 100B tokens of RedPajama, the optimized mixture reached the default mixture's performance at 0.73 of the steps and ended at a loss comparable to the default mixture trained with 48% more steps<sup id="fnref11:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+In continual pretraining of a 70M model on a mix of the Pile and Python code, the same form predicted the critical proportion that keeps loss on the original data unchanged<sup id="fnref12:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Using repeated mixing-law stages as a dynamic data schedule is presented as an outlook, not as a demonstrated result<sup id="fnref13:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>InstructGPT's demonstrations and rankings came from labeller-written prompts and prompts submitted to the OpenAI API, and its reinforcement learning updates were mixed with updates that increase the log likelihood of the pretraining distribution (PPO-ptx), which greatly reduces performance regressions on public NLP datasets without compromising labeller preference scores<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+LIMA fine-tunes a 65B LLaMa model on 1,000 curated prompts and responses, and its responses were equivalent or preferred to GPT-4's in 43% of human comparisons<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Ablations on a 7B model show that scaling up input diversity and output quality has measurable positive effects, while doubling the Stack Exchange examples did not improve response quality<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The Superficial Alignment Hypothesis, that knowledge is learned almost entirely in pretraining and alignment teaches the style of interaction, is the authors' hypothesis, supported by experiments<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The sources do not develop curriculum learning or fixed dynamic schedules beyond the multi-stage outlook above<sup id="fnref14:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<h2>Data versus model size: scaling laws and compute-optimal training</h2>
+<p>For a fixed compute budget, a practitioner must choose between a larger model trained on fewer tokens and a smaller model trained on more<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Training compute is approximated as \(C \approx 6ND\), where \(C\) is the total FLOPs, \(N\) the number of parameters and \(D\) the number of training tokens<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Hoffmann et al. compute FLOPs with their own detailed breakdown and find the differences from this approximation very small, so they do not impact their analysis<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The loss is modelled as \(\hat{L}(N,D)=E+\frac{A}{N^{\alpha}}+\frac{B}{D^{\beta}}\), a form motivated by a classical risk decomposition<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Here \(E\) is the irreducible loss, the entropy of natural text; \(A/N^{\alpha}\) is the finite-model penalty for a transformer with \(N\) parameters that underperforms the ideal generative process; and \(B/D^{\beta}\) is the finite-data penalty, since training takes only a finite number of steps on a sample of the data<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Fixing model sizes and varying tokens gave exponents \(a=0.50\) and \(b=0.50\) for \(N_{opt}\propto C^a\) and \(D_{opt}\propto C^b\)<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+IsoFLOP profiles gave \(a=0.49\) and \(b=0.51\), and the parametric fit gave \(a=0.46\) and \(b=0.54\), so all three approaches suggest that parameters and tokens should grow in approximately equal proportions<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The efficient frontier \(N_{opt}\) and \(D_{opt}\) is obtained by minimising the parametric loss \(\hat{L}\) under the constraint \(\mathrm{FLOPs}(N,D)\approx 6ND\)<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The resulting \(N_{opt}\) and \(D_{opt}\) balance the two terms in the loss that depend on model size and data, and have power-law form \(N_{opt}(C)=G\left(\frac{C}{6}\right)^{a}\) and \(D_{opt}(C)=G^{-1}\left(\frac{C}{6}\right)^{b}\) with \(a=\frac{\beta}{\alpha+\beta}\), \(b=\frac{\alpha}{\alpha+\beta}\) and \(G=\left(\frac{\alpha A}{\beta B}\right)^{\frac{1}{\alpha+\beta}}\)<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+When \(\alpha\) and \(\beta\) are similar, \(a\) and \(b\) are both close to one half, which is why the two quantities scale together<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+This contrasts with Kaplan et al., who suggested that model size should increase 5.5 times for a 10 times larger budget while the number of training tokens should only increase 1.8 times<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The experimental test is Chinchilla, a 70B-parameter model trained on 1.4 trillion tokens with the compute budget of Gopher, a 280B model<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Chinchilla outperforms Gopher on a large range of downstream tasks, reaching 67.6% average 5-shot accuracy on MMLU, and being four times smaller it has lower memory footprint and inference cost<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The authors note that only two comparable runs exist at large scale, that the fitted frontier may overestimate the optimal size of large models, and that all runs used less than one epoch of data<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Data quality shifts the constants: FineWeb ablations showed that filtering improved benchmark scores, and labelers preferred outputs from the 1.3B InstructGPT model to those from the 175B GPT-3<sup id="fnref33:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Regimes of repeated data are only touched on in these sources, so the laws should not be extrapolated to them without further evidence.</p>
+<p>$$
+\hat{L}=E+A N^{-\alpha}+B\left(\frac{C}{6N}\right)^{-\beta}
+$$</p>
+<h2>Side by side: comparing the main approaches</h2>
+<p>The table compares the main approaches by what each fixes, what it costs, its main limit, and how well the evidence supports it.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>What it fixes</th>
+<th>Cost</th>
+<th>Main risk or limit</th>
+<th>Evidence status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Heuristic filtering</td>
+<td>Low-quality pages</td>
+<td>Rule-based</td>
+<td>Removes data</td>
+<td>Shown by experiments that the added heuristic filters improve performance<sup id="fnref35:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>Classifier-based filtering</td>
+<td>Low educational quality</td>
+<td>6,000 H100 GPU hours for FineWeb</td>
+<td>Skews topics</td>
+<td>Shown by experiments<sup id="fnref36:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>Exact deduplication</td>
+<td>Verbatim repeated substrings</td>
+<td>Suffix arrays</td>
+<td>Exact matches only</td>
+<td>Shown by experiments<sup id="fnref19:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>MinHash near-deduplication</td>
+<td>Near-duplicate documents</td>
+<td>Hash signatures and banding</td>
+<td>Threshold choice needs checking</td>
+<td>Shown by experiments<sup id="fnref20:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Human demonstrations and preferences</td>
+<td>Behaviour not learned in pretraining</td>
+<td>Contractors, screening, labeller time</td>
+<td>Labeller agreement high but not perfect (72.6%)</td>
+<td>Shown by experiments<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup></td>
+</tr>
+<tr>
+<td>Noisy-label robust training</td>
+<td>Label errors</td>
+<td>Extra models, rounds or tuning</td>
+<td>No single method has all properties</td>
+<td>Shown by experiments (survey)<sup id="fnref17:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Self-Instruct synthetic data</td>
+<td>Scarce instruction data</td>
+<td>Low cost; noisy outputs</td>
+<td>Gains plateau near 16K instructions</td>
+<td>Shown by experiments<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>Small curated instruction sets</td>
+<td>Need for diverse, high-quality examples</td>
+<td>1,000 curated examples</td>
+<td>Small sample</td>
+<td>Shown by experiments; superficial alignment is the authors' hypothesis<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+<tr>
+<td>Contamination detection families</td>
+<td>Evaluation leakage into training data</td>
+<td>Matching needs training data; comparison needs compute</td>
+<td>False negatives on paraphrased leakage</td>
+<td>Surveyed; no proven guarantee in general<sup id="fnref20:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Mixture search by mixing laws</td>
+<td>Hand-tuned domain proportions</td>
+<td>Many small runs to fit the law</td>
+<td>Fitted from sampled mixtures</td>
+<td>Shown by experiments<sup id="fnref17:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+<tr>
+<td>Compute-optimal scaling</td>
+<td>Wrong split of compute between size and data</td>
+<td>Runs at several scales</td>
+<td>Only two large comparable runs; single-epoch</td>
+<td>Shown by experiments (Chinchilla)<sup id="fnref18:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Model collapse is proven only for simple models such as discrete distributions and a single Gaussian, while the language-model results are experimental<sup id="fnref15:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Decision guide: fix quality and duplication first, then check decontamination<sup id="fnref34:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref16:3"><a class="footnote-ref" href="#fn:3">3</a></sup><sup id="fnref17:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Then set domain proportions with a mixture search, and choose model size and token count with compute-optimal reasoning<sup id="fnref15:9"><a class="footnote-ref" href="#fn:9">9</a></sup><sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+For fine-tuning, start with a small curated set and add human labels or synthetic data where evaluation shows a gap<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup><sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<h2>Summary and self-check questions</h2>
+<p>Data quality and quantity both shape a model, and compute-optimal training asks how to split a fixed budget between them.
+Deduplication removes repeated text, which reduces verbatim memorization and train-test overlap without making perplexity worse<sup id="fnref17:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Model collapse is the degradation that occurs when models train on generated data, and the tails of the original distribution disappear first<sup id="fnref16:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Benchmark contamination inflates reported scores, so detecting it matters<sup id="fnref18:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<ul>
+<li>Why MinHash estimates Jaccard similarity: MinHash uses hash functions to approximate the Jaccard index, the overlap of two documents' n-gram sets divided by their union<sup id="fnref18:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Why tails disappear first in model collapse: rare events are the least likely to be sampled in each generation<sup id="fnref17:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</li>
+<li>How to choose model size and token count for a fixed budget: fit the loss as a function of model size and tokens, then predict the best split<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>Why high annotator agreement does not guarantee good labels: labellers can agree on the same wrong answer.</li>
+<li>How a chronological split helps detect contamination: data released after the training cutoff cannot have been seen in training<sup id="fnref19:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</li>
+<li>What a data mixing law predicts: validation loss for a given mixture under a fixed model size and amount of training data<sup id="fnref16:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Penedo, G., Kydlíček, H., allal, L. B., Lozhkov, A., Mitchell, M., Raffel, C., Von Werra, L., Wolf, T. (2024). <em>The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale</em>. arXiv preprint 2406.17557. Cited at pages 1, 2, 3, 4, 5, 6, 7, 8, 9, 10.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref30:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref31:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref32:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref33:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref34:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref35:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref36:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Hoffmann, J., Borgeaud, S., Mensch, A., Buchatskaya, E., Cai, T., Rutherford, E., Casas, D. d. L., Hendricks, L. A., Welbl, J., Clark, A., et al. (2022). <em>Training Compute-Optimal Large Language Models</em>. arXiv preprint 2203.15556. Cited at pages 1, 2, 5, 6, 7, 9, 11, 15, 28.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Lee, K., Ippolito, D., Nystrom, A., Zhang, C., Eck, D., Callison-Burch, C., Carlini, N. (2021). <em>Deduplicating Training Data Makes Language Models Better</em>. arXiv preprint 2107.06499. Cited at pages 1, 2, 3, 4, 6, 7.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C. L., Mishkin, P., Zhang, C., Agarwal, S., Slama, K., Ray, A., et al. (2022). <em>Training language models to follow instructions with human feedback</em>. arXiv preprint 2203.02155. Cited at pages 1, 2, 4, 7, 8, 36.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Song, H., Kim, M., Park, D., Shin, Y., Lee, J. (2020). <em>Learning from Noisy Labels with Deep Neural Networks: A Survey</em>. arXiv preprint 2007.08199. Cited at pages 1, 2, 3, 5, 6, 7, 8, 9.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Shumailov, I., Shumaylov, Z., Zhao, Y., Gal, Y., Papernot, N., Anderson, R. (2023). <em>The Curse of Recursion: Training on Generated Data Makes Models Forget</em>. arXiv preprint 2305.17493. Cited at pages 1, 5.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Wang, Y., Kordi, Y., Mishra, S., Liu, A., Smith, N. A., Khashabi, D., Hajishirzi, H. (2022). <em>Self-Instruct: Aligning Language Models with Self-Generated Instructions</em>. arXiv preprint 2212.10560.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Xu, C., Guan, S., Greene, D., Kechadi, M. (2024). <em>Benchmark Data Contamination of Large Language Models: A Survey</em>. arXiv preprint 2406.04244. Cited at pages 1, 4, 8, 9, 10, 11, 12, 13, 17, 18.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Ye, J., Liu, P., Sun, T., Zhan, J., Zhou, Y., Qiu, X. (2024). <em>Data Mixing Laws: Optimizing Data Mixtures by Predicting Language Modeling Performance</em>. arXiv preprint 2403.16952. Cited at pages 1, 2, 4, 5, 6, 9, 10, 11, 12.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Zhou, C., Liu, P., Xu, P., Iyer, S., Sun, J., Mao, Y., Ma, X., Efrat, A., Yu, P., Yu, L., et al. (2023). <em>LIMA: Less Is More for Alignment</em>. arXiv preprint 2305.11206. Cited at pages 1, 2, 6, 8.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>

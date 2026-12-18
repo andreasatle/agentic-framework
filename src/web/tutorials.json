@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/data-for-ai.html",
+  "title": "Data for AI Systems: A Practical Tutorial on Collecting, Cleaning, Labelling, Synthesizing and Mixing Training Data",
+  "date": "2026-12-18",
+  "summary": "For an AI practitioner who knows how a language model works inside and how fine-tuning works, but has never built a training dataset: why data is an engineering problem, and what a pipeline looks like; collecting and cleaning: extraction, filtering and quality classifiers; deduplication: exact, near-duplicate and what it does to models; labelling and annotation: preference data, label noise and keeping quality high; synthetic data and its risks, including model collapse; benchmark contamination: what it is, how to detect it, how to reduce it; data mixtures for pretraining and fine-tuning; data versus model size: scaling laws and compute-optimal training; side by side: comparing the main approaches; from 10 sources, every cited statement checked (90% of a sampled audit fully supported).",
+  "chapter": 57
+ },
+ {
   "href": "/static/agentswarm/fine-tuning.html",
   "title": "Fine-Tuning and Adapting Large Language Models: Supervised Tuning, Low-Rank Adaptation and Preference Tuning, with a Worked Example",
   "date": "2026-12-17",
