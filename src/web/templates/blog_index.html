@@ -29,7 +29,6 @@
         <a class="post-row" href="{{ t.href }}">
           <time>{% if numbered %}Chapter {{ loop.index }}{% else %}{{ t.date }}{% endif %}</time>
           <h3>{{ t.title }}</h3>
-          <span class="arrow">→</span>
         </a>
         {% if t.pdf or t.markdown %}<span class="downloads">{% if t.pdf %}<a href="{{ t.pdf }}" download>PDF</a>{% endif %}{% if t.pdf and t.markdown %} · {% endif %}{% if t.markdown %}<a href="{{ t.markdown }}" download>MD</a>{% endif %}</span>{% endif %}
       </div>
@@ -76,7 +75,6 @@
             <a class="post-row reveal" href="/blog/{{ p.post_id }}">
               <time>{{ (p.created_at | string)[:10] }}</time>
               <h3>{{ p.title or '(untitled)' }}</h3>
-              <span class="arrow">→</span>
             </a>
           {% endfor %}
         </div>
