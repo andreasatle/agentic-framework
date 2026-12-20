@@ -1,0 +1,311 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Low-Rank Adaptation (LoRA) and Quantized Low-Rank Adaptation (QLoRA): The Mathematics, the Numerics and the Practice</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Low-Rank Adaptation (LoRA) and Quantized Low-Rank Adaptation (QLoRA): The Mathematics, the Numerics and the Practice</h1>
+<p class="note">Written by AgentSwarm on 20 December 2026 for an applied mathematician or numerical analyst: fluent in linear algebra, optimization and floating-point arithmetic, knows roughly what a transformer is, has run a LoRA fine-tune once but not studied it, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 90% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>Scope, notation and how to read the claims</h2>
+<p>Throughout, \(W_0 \in \mathbb{R}^{d \times k}\) is the frozen pretrained weight of one dense layer, with input \(x \in \mathbb{R}^k\) and output \(h \in \mathbb{R}^d\)<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The trainable factors are \(B \in \mathbb{R}^{d \times r}\) and \(A \in \mathbb{R}^{r \times k}\), with rank \(r \ll \min(d, k)\), and the adapted layer computes \(h = W_0 x + (\alpha/r) B A x\), where \(\alpha\) is a constant in \(r\)<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Block size, code book and bit width are defined where quantization is introduced.</p>
+<p>Labels: Proved marks a theorem or derivation, Measured marks an empirical result with its model, dataset and numbers, and Rule of thumb marks a heuristic or recommended practice.
+Results derived in this document, which a source does not state, are marked derived here.
+Only the key claims of each section carry a label, not every sentence.</p>
+<p>LoRA changes what is trained: the pretrained weights stay fixed and only the low-rank factors \(A\) and \(B\) receive gradient updates<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Quantization changes how the frozen \(W_0\) is stored, in a few bits per weight with block scales<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<h2>The LoRA update: definition, parameter and memory counts, initialization</h2>
+<p>LoRA keeps the pretrained weight matrix \(W_0 \in \mathbb{R}^{d \times k}\) frozen and represents its update by a low-rank product, so that for an input \(x \in \mathbb{R}^k\) the modified layer computes \(h = W_0 x + (\alpha/r) B A x\), with \(B \in \mathbb{R}^{d \times r}\), \(A \in \mathbb{R}^{r \times k}\), rank \(r \ll \min(d, k)\), and \(\alpha\) a constant in \(r\)<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The trainable parameters are \(A\) and \(B\) only, so a layer has \(r(d + k)\) trainable parameters, against \(dk\) for a full update of \(W_0\)<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For example, with \(d = k = 4096\) and \(r = 8\), the adapter has \(8 \times 8192 = 65{,}536\) parameters, against \(16{,}777{,}216\) for the full matrix, a ratio of 256 (derived here).
+For GPT-3 175B fine-tuned with Adam, Hu et al. report that LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The memory saving comes from not storing optimizer states for frozen parameters, and the source reports a VRAM reduction of up to 2/3 for a large Transformer trained with Adam when \(r \ll d_{model}\)<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The saving does not cover the frozen weights \(W_0\), which still occupy memory during deployment, since the pre-trained model is still needed<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The initialization is \(B = 0\) with \(A\) random Gaussian, so \(\Delta W = BA = 0\) at the start and the model begins exactly at the pretrained function<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Let \(L\) be the loss, \(x \in \mathbb{R}^k\) the layer input, \(g = \partial L/\partial h \in \mathbb{R}^d\) the gradient at the layer output, and \(u = A x \in \mathbb{R}^r\) the intermediate vector, so that \(h = W_0 x + (\alpha/r) B u\)<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The gradient with respect to \(B\) is \(\partial L/\partial B = (\alpha/r)\, g\, u^\top \in \mathbb{R}^{d \times r}\), since \(\partial L/\partial B_{ij} = g_i (\alpha/r) u_j\) (derived here).
+The gradient with respect to \(u\) is \(\partial L/\partial u = (\alpha/r) B^\top g \in \mathbb{R}^r\), because \(h_i\) contains \((\alpha/r)\sum_j B_{ij} u_j\) (derived here).
+Since \(u = A x\), the chain rule gives \(\partial L/\partial A = (\alpha/r) B^\top g\, x^\top \in \mathbb{R}^{r \times k}\) (derived here).
+At initialization \(B = 0\), so \(\partial L/\partial A = 0\) at step one, while \(\partial L/\partial B\) is nonzero whenever \(g\) and \(Ax\) are nonzero, so only \(B\) moves first.
+Setting both \(A\) and \(B\) to zero would give a saddle with zero gradient in both factors, so no signal would reach either matrix, which is why \(A\) is random (derived here).
+Because \(W = W_0 + (\alpha/r) B A\) can be computed once and stored, the deployed model has no added inference latency compared to a fully fine-tuned model, by construction<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Why the weight change is assumed low rank, and the evidence</h2>
+<p>The hypothesis is that the update \(\Delta W\) to a pretrained matrix \(W_0\) has a low intrinsic rank<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This is a hypothesis about \(\Delta W\), not a theorem that \(\Delta W\) is low rank; the evidence below consists of measurements on specific models and tasks.</p>
+<p>Hu et al. cite Aghajanyan et al. for the finding that pretrained language models have a low "intrinsic dimension" and can still learn efficiently despite a random projection to a smaller subspace<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>On GPT-3 175B with 18M trainable parameters, adapting \(W_q\) and \(W_v\) at rank 4 gave 73.7% on WikiSQL and 91.3% on MultiNLI, while adapting \(W_q\) alone at rank 8 gave 70.4% and 91.0%<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A rank as small as one sufficed for adapting \(W_q\) and \(W_v\) on these datasets, but the authors do not expect a small \(r\) to work for every task<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+On GPT-2 Medium the optimal rank lies between 4 and 16 depending on the metric<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>To compare subspaces, Hu et al. take the top \(i\) right-singular vectors of the learned \(A\) at \(r = 8\) (columns of \(U_i\)) and the top \(j\) at \(r = 64\) (columns of \(U_j\)), and measure \(\phi = \lVert U_i^\top U_j \rVert_F^2 / \min(i, j)\), which lies in \([0,1]\)<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The value 1 means complete overlap of the subspaces, and 0 means complete separation<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Runs with different random seeds at \(r = 64\) share common singular directions, while two random Gaussian matrices share none<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>To relate \(\Delta W\) to \(W_0\), Hu et al. project \(W_0\) as \(U^\top W_0 V^\top\), where \(U\) and \(V\) hold the top-\(r\) left and right singular vectors of \(\Delta W\) as columns<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The projected norm is compared with the full norm \(\lVert W_0 \rVert_F\)<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For \(r = 4\) in the 48th layer, the projected norm is 0.32 against \(\lVert W_q \rVert_F = 61.95\), and \(\lVert \Delta W_q \rVert_F = 6.91\), and the authors conclude that \(\Delta W\) amplifies directions not emphasized in \(W_0\)<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>As a derivation, for \(M = \sum_i \sigma_i u_i v_i^\top\) the Eckart-Young theorem gives the best rank-\(r\) approximation in the Frobenius norm as \(M_r = \sum_{i \le r} \sigma_i u_i v_i^\top\), with squared error \(\lVert M - M_r \rVert_F^2 = \sum_{i &gt; r} \sigma_i^2\).</p>
+<h2>The scale alpha/r, the learning rate, Adam and rank-stabilized LoRA</h2>
+<p>In the original formulation the adapter output is scaled by \(\alpha/r\), where \(\alpha\) is a constant that does not depend on \(r\)<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Hu et al. state that when optimizing with Adam, tuning \(\alpha\) is roughly the same as tuning the learning rate if the initialization is scaled appropriately, so \(\alpha\) is set to the first \(r\) tried and not tuned<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This is a rule of thumb from Hu et al., not a derived result.</p>
+<p>Adam keeps running estimates \(m\) and \(v\) of the first and second moments of each parameter's gradient \(g\), where \(m\) is the running mean of \(g\), \(v\) is the running mean of \(g^2\), and \(\eta\) is the learning rate, so its step is approximately \(\eta\, m/(\sqrt{v}+\epsilon)\) with a small constant \(\epsilon\) (derived here).
+If the gradient is multiplied by a constant \(c &gt; 0\), then \(m\) and \(\sqrt{v}\) both scale by \(c\), so the ratio and the step are approximately unchanged (derived here, up to the small constant \(\epsilon\)).
+With \(x_n\) the input to the adapter and \(g_n\) the gradient of the loss with respect to the adapter output at sample \(n\), the gradients are \(\nabla_B L = \gamma_r g_n x_n^T A^T\) and \(\nabla_A L = \gamma_r B^T g_n x_n^T\), so \(\gamma_r\) is a gradient factor that Adam largely normalizes away (derived here)<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Scaling \(\gamma_r\) therefore changes the function's step through the product \(BA\), which is not the same as scaling \(\eta\).</p>
+<p>Kalajdzievski defines a rank-stabilized adapter \(\gamma_r BA\) through two conditions: if the inputs to the adapter have i.i.d. entries whose \(m\)-th moment is \(\Theta_r(1)\), the outputs have \(m\)-th moment \(\Theta_r(1)\), and if the loss gradients with respect to the outputs are \(\Theta_r(1)\), the gradients into the input are also \(\Theta_r(1)\)<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Theorem 3.2 states that, in expectation over initialization, all adapters are rank-stabilized if and only if \(\gamma_r \in \Theta_r(1/\sqrt{r})\), and otherwise learning is unstable or collapsing for sufficiently large \(r\)<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The proof is a derivation: with \(B_0 = 0\) and \(\mathbb{E}(A_0^T A_0) = r\sigma_A I\), the output term is of order \(\gamma_r^2 r\)<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+For the forward-pass term to stay \(\Theta_r(1)\) as \(r \to \infty\), the source requires \(\Theta_r((\gamma_r^2 r)^m) = \Theta_r(1)\), equivalently \(\gamma_r \in \Theta_r(1/\sqrt{r})\)<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+With \(\gamma_r = \alpha/r\) the gradient collapses as the rank increases, which the source identifies as overly aggressive scaling that slows learning<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Measured: fine-tuning Llama 2 on 20,000 OpenOrca examples with AdamW and learning rate 0.00005, LoRA runs at ranks 4 to 2048 converge to similar loss, while rsLoRA improves performance at higher rank<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A learning-rate sweep shows that LoRA at rank 4 reaches perplexity 1.863 at its best learning rate, which does not match rsLoRA at rank 2048 with the default learning rate at 1.836<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>The rsLoRA scale is \(\alpha/\sqrt{r}\), and the adapter keeps the LoRA form, so \(W + \gamma_r BA\) is used in inference with no change in inference cost across ranks<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Larger ranks therefore cost more compute during training but not during inference<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The theorem concerns stability in the limit of large \(r\) and makes no claim that performance is better at every rank<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The proof assumes \(B\) initialized to zero, the entries of \(A\) i.i.d. with mean zero and variance independent of \(r\), \(\gamma_r \to 0\), adapter inputs i.i.d. with \(\Theta_r(1)\) moments, and SGD updates with learning rate \(\eta\)<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Which matrices to adapt: attention query and value versus all linear layers</h2>
+<p>In the original LoRA study on GPT-3 175B, a fixed budget of 18M trainable parameters was spread over attention weights: one weight type at rank 8, or two types at rank 4, across all 96 layers<sup id="fnref25:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Adapting Wq and Wv together was best overall on WikiSQL and MultiNLI, while putting the whole budget into Wq or Wk alone was significantly worse<sup id="fnref26:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The MLP modules were frozen for simplicity and parameter efficiency<sup id="fnref27:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+QLoRA reports a different comparison, on LLaMA rather than GPT-3: adapting only the query and value attention projections did not match full 16-bit fine-tuning for large base models<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+On LLaMA 7B fine-tuned on Alpaca, LoRA on all linear transformer-block layers was required to match full fine-tuning, and the projection dimension r did not affect performance<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Take a transformer layer with square matrices of size \(d_{model} \times d_{model}\), so \(d = k = d_{model}\) in the rank-\(r\) count \(r(d+k)\) for one adapter<sup id="fnref28:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Adapting Wq and Wv, one adapter each, costs \(2 \times 2 r d_{model} = 4 r d_{model}\) per layer (derived here).
+Adapting all four attention matrices Wq, Wk, Wv and Wo, one adapter each, gives \(8 r d_{model}\) per layer<sup id="fnref29:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+With the paper's convention \(d_{ff} = 4 d_{model}\), one MLP matrix with one adapter adds \(r(d_{model}+d_{ff}) = 5 r d_{model}\) parameters, so the two MLP matrices give \(10 r d_{model}\) (derived here)<sup id="fnref30:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Rule of thumb: adapt all linear layers of each transformer block when memory allows<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Rule of thumb: start with a small rank, since rank 1 to 4 was competitive on the tasks tested, though a small r may not work for every task<sup id="fnref31:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Merging the adapter versus keeping it separate</h2>
+<p>When deployed, the adapted weight can be computed once and stored as W = W0 + BA, where W0 and BA are both in R^{d x k}, so W has the same shape as W0<sup id="fnref32:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Because the merged weight is stored and used as usual, inference introduces no additional latency compared with a fully fine-tuned model, by construction<sup id="fnref33:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Keeping the adapter separate stores only B and A for each task while the base W0 is shared, so one base model serves many tasks<sup id="fnref34:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+To switch tasks in the merged setting, one subtracts BA to recover W0 and then adds a different B'A', a quick operation with very little memory overhead<sup id="fnref35:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The separate form adds two thin products per adapted layer, A applied to x and then B applied to the result.
+Absorbing A and B into W makes it hard to batch inputs for different tasks in one forward pass<sup id="fnref36:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Floating-point caveat (derived here): if W0 and the update are stored in 16-bit, the sum is rounded, so merged and unmerged outputs differ at the level of rounding.
+In mlx-lm, mlx_lm.fuse with the --adapter-path flag merges a trained adapter into the base weights for serving<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+If the base is quantised, fusing raises the question of requantisation, treated in the section on fusing an adapter trained on a 4-bit base.</p>
+<h2>QLoRA: NormalFloat, block-wise absmax, double quantization, paged optimizers, gradients</h2>
+<p>Block-wise absmax quantization splits a weight tensor into contiguous blocks of size I, and each block is quantized independently with its own quantization constant<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Let q_1, ..., q_16 be the code book, a fixed set of 16 values in [-1, 1] (a 4-bit code has 2^4 = 16 entries), and let each stored weight be represented by a 4-bit index into it<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+For a block with entries w_i, i in I, the constant is c = max_i |w_i|, and each weight is normalized to x_i = w_i / c in [-1, 1]<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Each normalized x_i is then assigned the index of the nearest code value, so the stored state is the 4-bit index per weight plus the constant c<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Dequantization computes w_i approximately equal to c q(x_i), where q(x_i) is the code value at the stored index<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>NormalFloat (NF4) is a 4-bit data type whose 16 values are quantiles of a normal distribution normalized into [-1, 1]<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The authors estimate the quantiles of N(0,1) and split them into an asymmetric negative and positive part so that zero is exactly representable<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The authors state that this data type is information theoretically optimal for zero-centered normal data, in the sense that each quantization bin receives an equal expected number of values<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Yoshida shows that this claim does not hold: after absmax normalization the distribution of normalized values depends on the block size, so a single fixed code cannot be optimal for all block sizes<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Blumenberg et al. note that equal probability per codebook point is optimal only for uniformly distributed input, and they derive an expectation-maximization algorithm in the style of Lloyd's algorithm that computes the codebook minimizing the mean squared error (MSE) or mean absolute error (MAE), called BOF4<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Their measured results show BOF4 and BOF4-S equal to or better than NF4 and AF4 in quantization error, and BOF4-S at equal or lower WikiText-2 perplexity than NF4 at block size 64 for the Llama-3.1 8B and Qwen-2.5 7B models<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Double quantization quantizes the fp32 block constants in a second step, using 8-bit floats with a block size of 256<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Derived here: with 32-bit constants and block size 64 the constants cost 32/64 = 0.5 bits per parameter, while with 8-bit second-level codes they cost 8/64 + 32/(64 · 256) = 0.127 bits per parameter, a saving of 0.373 bits<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Paged optimizers use NVIDIA unified memory to move optimizer states between CPU and GPU when the GPU runs out of memory, which absorbs memory spikes during gradient checkpointing on long mini-batches<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>In the forward pass the 4-bit base is dequantized to BFloat16, so y = dequant(W_nf4) x + (alpha/r) B A x<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Derived here: the gradient with respect to the input is dL/dx = dequant(W_nf4)^T dL/dy plus the adapter term.
+Derived here: the adapter gradients are dL/dB = (alpha/r)(dL/dy)(A x)^T and dL/dA = (alpha/r) B^T (dL/dy) x^T, summed over tokens.</p>
+<p>Measured, on LLaMA 7B to 65B with 5-shot MMLU after finetuning on Alpaca and FLAN v2, NF4 with double quantization matches the BFloat16 mean (53.1 against 53.0), while FP4 is consistently about one percentage point behind<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Measured, on GLUE with RoBERTa-large and Super-NaturalInstructions with T5 models, the 16-bit, 8-bit and 4-bit adapter methods replicate the performance of the fully finetuned 16-bit baseline<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<h2>NF4 compared with affine group quantization (MLX), GGUF k-quants and GPTQ</h2>
+<p>MLX's default quantisation is affine and group-wise: each group of \(g\) consecutive weights stores a scale \(s\) and a bias \(\beta\), and a weight is reconstructed as \(w \approx s\,q + \beta\), where \(q\) is an integer code in \([0, 2^{n}-1]\) and \(n\) is the bit width<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The scale is \(s = (\max - \min)/(2^{n} - 1)\), the bias is the group minimum, and each weight becomes \(q = \mathrm{round}((w - \min)/s)\)<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The grid is uniform and shifted by the bias, so it fits groups whose values are not centred on zero, at the cost of two parameters per group.
+NF4 differs on both counts: it has a fixed non-uniform grid, and its blocks carry a single absmax scale with no offset<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>MLX's default 4-bit layout uses a group size of 64 with a scale and bias per group, about 4.5 bits per weight<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+GGUF's Q4_K nests 32-weight blocks in 256-weight superblocks whose block scales are themselves quantised, and Q4_K_M keeps some sensitive tensors at a higher precision<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The article does not give the bit layout of the quantised scales and minimums, or the rule that selects the higher-precision tensors<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+GPTQ is a one-shot post-training method that uses approximate second-order information to compensate the error of each rounding step, and it quantises with a per-row asymmetric min-max grid<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Its calibration uses 128 random 2048-token segments from the C4 dataset<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+NVIDIA's INT4 scheme defines the quantised value as roundWithTiesToEven(clip(x/s, -8, 7)) with a per-block scale, and supports block sizes 64 and 128<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<table>
+<thead>
+<tr>
+<th>Axis</th>
+<th>NF4 (QLoRA)</th>
+<th>MLX affine group</th>
+<th>GGUF k-quants</th>
+<th>GPTQ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Grid shape</td>
+<td>Fixed non-uniform</td>
+<td>Uniform, shifted by bias</td>
+<td>Not given in detail</td>
+<td>Uniform per-row min-max<sup id="fnref13:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Per-group metadata</td>
+<td>One absmax scale</td>
+<td>Scale and bias</td>
+<td>Quantised block scales and minimums</td>
+<td>Per-row min-max grid<sup id="fnref22:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup><sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Bits per weight</td>
+<td>About 4.13 (4.5 without double quantization)</td>
+<td>About 4.5 (g = 64)</td>
+<td>About 4.5 to 4.8</td>
+<td>Not in these sources<sup id="fnref23:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>Calibration data</td>
+<td>None</td>
+<td>None</td>
+<td>Not given</td>
+<td>128 C4 segments<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Fit with fine-tuning</td>
+<td>Adapters on frozen NF4 base</td>
+<td>Adapters on 4-bit base, fused by mlx-lm</td>
+<td>Not given</td>
+<td>Not stated; one-shot, no training<sup id="fnref14:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref8:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Fine-tuning fits differently for each scheme: QLoRA trains adapters on a frozen NF4 base, and the sources given here do not state how GGUF k-quants or GPTQ codes interact with gradient-based adapter training.
+Derived here: a group of \(g\) weights with \(n\)-bit indices and two 16-bit parameters costs \(n + 32/g\) bits per weight, which gives 4.5 for \(n = 4\) and \(g = 64\).</p>
+<h2>Numerics of quantization: round trips, projections and where they fail</h2>
+<p>Here \(R\) denotes the rounding rule, for example round to nearest with ties to even, and \(\operatorname{clip}\) clamps a value to the legal code range \(C=\{q\in\mathbb Z: q_{\min}\le q\le q_{\max}\}\)<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The simplified quantizer is \(Q(x)=\operatorname{clip}(R(x/s))\) and the dequantizer is \(D(q)=sq\), with scale \(s&gt;0\)<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The general affine form in that source is \(Q(x)=\operatorname{clip}(R(x/s+z))\) and \(D(q)=s(q-z)\), where the zero point \(z\) stays inside \(R\)<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Under exact arithmetic, \(Q(D(q))=q\) for every \(q\in C\), because the scale cancels, rounding preserves an integer, and clipping preserves a value already in range (derived here from the affine definition)<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Q then D is idempotent: since \(Q(D(Q(x)))=Q(x)\), we get \(D(Q(D(Q(x))))=D(Q(x))\) (derived here).
+The map \(x\mapsto D(Q(x))\) is a nearest-point projection onto the grid \(s\mathbb Z\) within the clip range, not an orthogonal linear projection, because the grid is discrete and the clip is nonlinear (derived here).
+The reference contract fixes the parameters, integer ranges and rounding rule, and requires \(K(q)=Q_y(f(D_x(q)))\) for every legal code; in exact arithmetic this is equivalent to matching fake quantization for every input (proved in the zhiqwang article)<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Failure (1), floating-point scales and products: \(x/s\) and \(qs\) are rounded in floating point, which can make \(Q(D(q))\) differ from \(q\) near a rounding boundary.
+In one zhiqwang example, two FP32 inputs whose exact sum lies just above one half round to one half in FP32 addition, changing the output code from 1 to 0<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+A decimal scale such as 0.1 and its stored FP32 value are different rationals, so an exact reference must use the stored bits<sup id="fnref7:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Failure (2), ties: NVIDIA's INT8 and INT4 schemes use round-with-ties-to-even inside a clip to \([-128,127]\) and \([-8,7]\)<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The zero point stays inside the rounding function: with ties to even, \(R(0.5+1)=2\) while \(R(0.5)+1=1\), so moving the zero point outside gives the wrong code<sup id="fnref8:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Failure (3), data-driven methods: GPTQ quantizes weights in a fixed order and updates the remaining weights to compensate for each rounding error<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Its calibration data consists of 128 random 2048-token segments from the C4 dataset<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Hence a naive round-to-nearest quantizer applied to dequantized GPTQ weights need not recover the same codes unless the scales and grid are retained (derived here).
+Failure (4), recomputed scales: taking the absmax of the dequantized block as the scale can give a different scale from the original, changing every code in the block (derived here).
+Monotonicity-based interval testing: if \(Q\) is nondecreasing and \(a\le r\le b\) with \(Q(a)=Q(b)=c\), then \(Q(r)=c\), with no distributional assumption<sup id="fnref9:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Sampled tests do not establish agreement on the full domain: a deterministic kernel can match the specification on a tested subset and differ at an untested input, so exhaustive coverage or a separate proof is needed<sup id="fnref10:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<h2>Fusing an adapter trained on a 4-bit base and quantizing again; QA-LoRA</h2>
+<p>QLoRA stores the frozen base in a low-precision data type, usually 4-bit, and computes in BFloat16<sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Whenever a QLoRA weight tensor is used, it is dequantized to BFloat16 and a matrix multiplication is then performed in 16-bit<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Write W_q for the dequantized stored base, Q for the quantizer, D for its dequantizer, and W0 for the original 16-bit weight, so that W_q = D(Q(W0)) (derived here).
+The trained update is delta = (alpha/r) B A, so the fused weight is W_q + delta, which is in general not on the 4-bit grid because delta is a dense real matrix (derived here).</p>
+<p>Let s be the quantizer step of a group, the spacing between adjacent grid values; for affine quantization, s = (max - min)/(2^n - 1) over the group<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+If W_q lies exactly on the grid, W_q + delta rounds back to W_q's code whenever |delta_ij| &lt; s/2 under round-to-nearest, so the error bound is |error_ij| &lt;= s/2 for entries inside the clip range (derived here).
+Entries of delta that are small compared with s are therefore erased, while entries whose sum crosses s/2 flip by a full step (derived here).</p>
+<p>Merging the adapter back into 16-bit, as QLoRA does, leaves the deployed model non-4-bit and slower, so the training-time and deployment-time models differ<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+QA-LoRA's motivation is an imbalance of degrees of freedom: each column of the pre-trained weight has one scale and one zero parameter but many more LoRA parameters<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+QA-LoRA partitions each column into L groups with their own scale and zero factor, and sums the input within each group so that only L inputs reach A, so the adapter can be absorbed into the zero-points<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The authors claim no loss of accuracy at merge, which is their claim rather than a result derived here<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+On 5-shot MMLU with LLaMA-7B and Alpaca, QA-LoRA at 4 bits scores 39.4 against 38.4 for QLoRA with FP16 inference and 36.0 for QLoRA with GPTQ at 4 bits, and at 2 bits it scores 27.5 against 25.8 for QLoRA with GPTQ (measured by the authors)<sup id="fnref6:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The merged model stays in INT4, so inference is more than 50% faster than QLoRA, which converts back to FP16<sup id="fnref7:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Quantization-aware training, which simulates quantization in the forward pass, generally narrows the gap to floating-point accuracy more than post-training quantization at low bit widths<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</p>
+<h2>Are results identical across hardware and frameworks?</h2>
+<p>A quantized format is a specification: its codes, scales, grid and rounding rule determine the represented values<sup id="fnref11:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Equal integer tensors produce identical floating-point bit patterns when both use the same deterministic dequantization implementation, parameters, data type, and floating-point environment<sup id="fnref12:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The computation that uses those weights is a different matter.
+Floating-point addition is not associative, and GPU kernels exploit this freedom through tile sizes, split-K factors and atomic reductions<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Low precision amplifies these differences: bfloat16 rounding can flip the argmax when the top two tokens are nearly tied, and greedy generations then diverge<sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+In one inference study, unmitigated BF16 decoding gave a different greedy token stream across A100, L40S and H100 GPUs for 31 to 100 percent of problems<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Fused-upcast kernels with a fixed reduction order made the linear-layer outputs bitwise identical across the three GPUs, but attention kernels remained unpinned and a residual divergence persisted in one cell<sup id="fnref4:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.</p>
+<p>Format equality does not by itself imply output equality.
+Bitwise agreement needs an agreed arithmetic contract that fixes scaling, rounding, clipping and intermediate arithmetic<sup id="fnref13:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The cited measurements concern inference kernels for three models on three GPU architectures; none of them studies fine-tuning<sup id="fnref5:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Derived here: LoRA and QLoRA training also run matrix products whose floating-point reduction order depends on kernels and hardware, so training runs are not expected to be bit-reproducible across hardware.
+Rule of thumb: compare such runs by metrics, such as validation loss or task accuracy over several seeds, rather than by adapter weights.</p>
+<h2>Practical: LoRA and QLoRA on an Apple-silicon Mac, and exporting</h2>
+<p>MLX is Apple's open-source array framework for machine learning, designed around Apple Silicon, with a NumPy-like core in mlx.core, layers in mlx.nn and optimisers in mlx.optimizers<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+In MLX an array is a buffer in unified memory that the CPU and GPU can both address, so it has no device, and each operation runs on a device chosen by the default or by a stream argument<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Because the GPU shares system RAM, exhausting memory does not raise a clean error first; the system swaps and everything slows<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Paged optimizers in QLoRA move optimizer state between GPU and CPU when the GPU runs out of memory, so on a Mac, where memory is already shared, the role of paging changes<sup id="fnref18:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>The mlx-lm package fine-tunes with LoRA, and its flag names are version-dependent, so check the installed release because MLX changes quickly<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>&lt;!-- not run: Needs an Apple-silicon Mac, the mlx-lm package and a downloaded model. --&gt;</p>
+<pre><code class="language-bash">pip install mlx-lm
+mlx_lm.lora --model mlx-community/Mistral-7B-Instruct-v0.3-4bit --train \
+--data ./data --iters 600 --batch-size 1 --num-layers 8 \
+--mask-prompt --grad-checkpoint --adapter-path ./adapters
+</code></pre>
+<p>Here --num-layers 8 sets the number of layers that receive adapters, and --grad-checkpoint trades recomputation for activation memory<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+To cap memory, mx.set_memory_limit bounds MLX allocations and mx.set_cache_limit bounds freed buffers kept for reuse<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+MLX quantizes the base with affine group quantization: per group it stores a scale s = (max - min) / (2^bits - 1) and a bias equal to the group minimum<sup id="fnref11:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The QLoRA pipeline of the source uses NF4 with double quantization and paged optimizers, so LoRA on an MLX-quantized base is a different pipeline from that one<sup id="fnref19:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The command mlx_lm.fuse merges the adapter into the base weights for serving<sup id="fnref12:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Fusing into the 4-bit base and quantizing again can erase part of the fine-tune, as the section on fusing an adapter trained on a 4-bit base derives.
+Rule of thumb: fuse into a 16-bit model and convert that instead, and measure the result on your own evaluation set.</p>
+<p>The MLX 4-bit layout is flat, with one scale and bias per group of 64 weights, whereas GGUF's k-quant layout nests 32-weight blocks in 256-weight superblocks<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Converting to GGUF quantizes the weights again into a different layout, so the exported model is not a copy of the MLX model<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Requantization loses the rounding error and any part of the update smaller than the affine step s of the group.</p>
+<h2>Summary and self-check questions</h2>
+<p>Proved results come first, then measured results, then rules of thumb.
+Proved: in exact arithmetic, Q(D(q)) = q for every legal code q, and matching the integer reference for every legal input is equivalent to matching fake quantization<sup id="fnref14:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Proved: Theorem 3.2 gives the scale 1/sqrt(r) as the unique stable choice in the large-r limit, under the stated initialization and input assumptions<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Measured: on GPT-3 175B, LoRA reduces trainable parameters by 10,000 times and GPU memory by 3 times relative to Adam fine-tuning<sup id="fnref37:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Measured: QLoRA with NF4 and double quantization matches BFloat16 mean 5-shot MMLU, while FP4 is about one percentage point behind<sup id="fnref20:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Measured: QA-LoRA reports higher 5-shot MMLU than QLoRA with post-training quantization at 4, 3 and 2 bits on LLaMA with the Alpaca dataset<sup id="fnref8:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Rule of thumb: Hu et al. suggest setting alpha to the first r tried and not tuning it<sup id="fnref38:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Rule of thumb: adapt all linear transformer-block layers, since QLoRA found this necessary to match full fine-tuning<sup id="fnref21:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<ul>
+<li>Self-check 1: for d = k = 4096 and r = 8, how many trainable parameters does one LoRA module have, and how many does the frozen matrix have? (Hint: the section on the LoRA update, its parameter and memory counts.)</li>
+<li>Self-check 2: why is the gradient with respect to A zero at the first step? (Hint: it involves B, which is zero; the section on the LoRA update and its initialization.)</li>
+<li>Self-check 3: why does Kalajdzievski's analysis give 1/sqrt(r) rather than 1/r? (Hint: Theorem 3.2 and the large-r limit; the section on the scale alpha/r and rank-stabilized LoRA.)</li>
+<li>Self-check 4: what evidence supports adapting all linear layers? (Hint: QLoRA's LLaMA experiments, not a theorem; the section on which matrices to adapt.)</li>
+<li>Self-check 5: how many bits per parameter does double quantization use with block size 64? (Hint: 8/64 + 32/(64 x 256); the QLoRA section.)</li>
+<li>Self-check 6: why can Q(D(q)) differ from q in floating point? (Hint: scales and products round near boundaries; the section on quantization numerics.)</li>
+<li>Self-check 7: when does a fused update vanish under requantization? (Hint: when its entries are much smaller than one quantization step; the section on fusing an adapter trained on a 4-bit base.)</li>
+<li>Self-check 8: why can identical formats still give different outputs? (Hint: floating-point accumulation order differs; the section on whether results are identical across hardware and frameworks.)</li>
+<li>Self-check 9: why is a sampled test not a proof on the full domain? (Hint: the monotonicity argument; the section on quantization numerics.)</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., Chen, W. (2021). <em>LoRA: Low-Rank Adaptation of Large Language Models</em>. arXiv preprint 2106.09685. Cited at pages 1, 2, 3, 4, 5, 10, 11, 12, 26.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref30:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref31:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref32:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref33:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref34:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref35:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref36:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref37:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref38:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Dettmers, T., Pagnoni, A., Holtzman, A., Zettlemoyer, L. (2023). <em>QLoRA: Efficient Finetuning of Quantized LLMs</em>. arXiv preprint 2305.14314. Cited at pages 4, 6, 8.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Kalajdzievski, D. (2023). <em>A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA</em>. arXiv preprint 2312.03732. Cited at pages 1, 2, 3, 4, 8, 9, 11.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Kumar, S. B. A. (2026). <a href="https://aicassindra.com/blogs/gpu/gpu_mlx_apple.html"><em>MLX, in depth: unified-memory arrays, lazy evaluation, composable transforms, quantisation, mlx-lm fine-tuning and custom Metal kernels</em></a>. aicassindra.com (blog).&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Blumenberg, P., Graave, T., Fingscheidt, T. (2025). <a href="https://arxiv.org/pdf/2505.06653"><em>Improving Block-Wise LLM Quantization by 4-bit Block-Wise Optimal Float (BOF4): Analysis and Variations</em></a>. arxiv.org (scholarly).&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Yoshida, D. (2023). <em>NF4 Isn't Information Theoretically Optimal (and that's Good)</em>. arXiv preprint 2306.06965.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>TensorFoundry (2026). <a href="https://tensorfoundry.io/blog/mlx-vs-gguf-quantisation"><em>MLX vs GGUF: How 4-bit Quantisation Really Works</em></a>. tensorfoundry.io (guide).&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Frantar, E., Ashkboos, S., Hoefler, T., Alistarh, D. (2022). <em>GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers</em>. arXiv preprint 2210.17323.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>docs.nvidia.com (n.d.). <a href="https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/quantized-types-schemes.html"><em>Quantization Schemes</em></a>. docs.nvidia.com (official).&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Zhiqiang Wang (2026). <a href="https://zhiqwang.com/posts/quantization-unit-tests-proof"><em>Testing Quantized Operators: From First Principles to Mathematical Proof</em></a>. zhiqwang.com (blog).&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>Xu, Y., Xie, L., Gu, X., Chen, X., Chang, H., Zhang, H., Chen, Z., Zhang, X., Tian, Q. (2023). <em>QA-LoRA: Quantization-Aware Low-Rank Adaptation of Large Language Models</em>. arXiv preprint 2309.14717. Cited at pages 1, 2, 3, 5, 7, 8.&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>Nagel, M., Fournarakis, M., Amjad, R. A., Bondarenko, Y., van Baalen, M., Blankevoort, T. (2021). <em>A White Paper on Neural Network Quantization</em>. arXiv preprint 2106.08295. Cited at page 1.&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>Cooper, L., Jeong, S., Jeon, H., Young, J., Kim, H. (2026). <a href="https://arxiv.org/abs/2609.25624"><em>Accelerating the Mitigation of LLM Inference Nondeterminism Across GPU Architectures</em></a>. arxiv.org (scholarly).&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>

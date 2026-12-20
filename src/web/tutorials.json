@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/lora-qlora.html",
+  "title": "Low-Rank Adaptation (LoRA) and Quantized Low-Rank Adaptation (QLoRA): The Mathematics, the Numerics and the Practice",
+  "date": "2026-12-20",
+  "summary": "For an applied mathematician or numerical analyst: fluent in linear algebra, optimization and floating-point arithmetic, knows roughly what a transformer is, has run a LoRA fine-tune once but not studied it: scope, notation and how to read the claims; the LoRA update: definition, parameter and memory counts, initialization; why the weight change is assumed low rank, and the evidence; the scale alpha/r, the learning rate, Adam and rank-stabilized LoRA; which matrices to adapt: attention query and value versus all linear layers; merging the adapter versus keeping it separate; qLoRA: NormalFloat, block-wise absmax, double quantization, paged optimizers, gradients; nF4 compared with affine group quantization (MLX), GGUF k-quants and GPTQ; numerics of quantization: round trips, projections and where they fail; fusing an adapter trained on a 4-bit base and quantizing again; QA-LoRA; are results identical across hardware and frameworks?; practical: LoRA and QLoRA on an Apple-silicon Mac, and exporting; from 13 sources, every cited statement checked (90% of a sampled audit fully supported).",
+  "topic": "research"
+ },
+ {
   "href": "/static/agentswarm/data-for-ai.html",
   "title": "Data for AI Systems: A Practical Tutorial on Collecting, Cleaning, Labelling, Synthesizing and Mixing Training Data",
   "date": "2026-12-18",
