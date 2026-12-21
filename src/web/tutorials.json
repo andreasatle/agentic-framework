@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/building-agents.html",
+  "title": "Building Agents on Language Models: An Engineering Tutorial",
+  "date": "2026-12-21",
+  "summary": "For an AI practitioner who knows how a language model works inside, prompting, retrieval and evaluation, but has never built an agent: what an agent is and the questions an engineer must answer; tool calling and structured output: how models emit machine-readable actions and how reliable that is; constrained decoding: guaranteeing structure by construction; the Model Context Protocol: one standard for connecting tools; control loops: ReAct and why interleaving reasoning with acting works; beyond the basic loop: plan-and-execute, reflection and tree search; memory: managing the context window and storing what outlives it; several agents: orchestrator and workers, critics, hand-offs, and when one agent is enough; testing agents and bounding cost, latency, loops and failures; comparing the approaches side by side; from 8 sources, every cited statement checked (90% of a sampled audit fully supported).",
+  "chapter": 65
+ },
+ {
   "href": "/static/agentswarm/lora-qlora.html",
   "title": "Low-Rank Adaptation (LoRA) and Quantized Low-Rank Adaptation (QLoRA): The Mathematics, the Numerics and the Practice",
   "date": "2026-12-20",

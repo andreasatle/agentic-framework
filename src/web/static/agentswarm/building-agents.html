@@ -1,0 +1,280 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Building Agents on Language Models: An Engineering Tutorial</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Building Agents on Language Models: An Engineering Tutorial</h1>
+<p class="note">Written by AgentSwarm on 21 December 2026 for an AI practitioner who knows how a language model works inside, prompting, retrieval and evaluation, but has never built an agent, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 90% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>What an agent is and the questions an engineer must answer</h2>
+<p>In this tutorial, an agent is a language model placed in a loop: it chooses an action, the program carries it out, the model observes the result, and the loop continues until the task is done<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Formally, at each time step the agent receives an observation from its environment and takes an action following a policy that depends on its context, which is built from the earlier observations and actions<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The running example is a research assistant that answers questions about a company's stock chart by searching sources, running code on price data, and reporting a result.
+The map has six engineering questions: tools and structure, protocol, control loop, memory, several agents, and testing and bounds.
+The control loop is the basis of the others, because ReAct interleaves reasoning traces with actions, which lets the model track and adjust its plan as observations arrive<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Several agents, such as a code writer and a code executor in conversation, show a design in which the work is split between two agents that exchange messages<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Each answer must be judged by cost and reliability as well as accuracy, which is why testing and bounds close the map.</p>
+<h2>Tool calling and structured output: how models emit machine-readable actions and how reliable that is</h2>
+<p>A model's answer is free text, and free text is not enough when code must act on it.
+A program that calls a search API or writes to a database needs a tool to be identified and its arguments to be checked before anything runs.</p>
+<p>Function calling describes each tool by a name, a natural-language description and a JSON schema for its arguments<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The model then emits a call, the program validates it and runs the tool, and the result returns to the model as an observation.</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;get_stock_price&quot;,
+  &quot;description&quot;: &quot;Return the latest closing price for a ticker symbol.&quot;,
+  &quot;parameters&quot;: {
+    &quot;type&quot;: &quot;object&quot;,
+    &quot;properties&quot;: {
+      &quot;ticker&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Exchange ticker, e.g. AAPL&quot;},
+      &quot;days&quot;: {&quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 365}
+    },
+    &quot;required&quot;: [&quot;ticker&quot;]
+  }
+}
+</code></pre>
+<p>Calls fail in predictable ways: malformed JSON, wrong types, hallucinated parameters or tool names, and missing required fields<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+For example, a model may emit {"ticker": "AAPL", "days": "ten"}, where days is a string rather than an integer, which the schema's type rules out.
+A repair loop would validate the call against the schema, return the validator's error message to the model, and retry, so that the next call would typically supply days as 10; this is an illustration of the retry idea, not a measured outcome.</p>
+<p>Defense is layered: clear schemas and descriptions reduce errors at the source, validation catches the rest, retries with error feedback recover many of them, and typed models in code give the program a checked object to use<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The most direct layer is constrained decoding, which restricts the tokens the model may sample so that the output follows a grammar<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The practitioner guide presents a spectrum of these layers, from JSON mode to constrained decoding, as practice to adopt, and it gives approximate failure-rate figures that are estimates rather than measurements<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The research paper on constrained decoding reports a speed comparison with Guidance and describes the index it builds, including its memory cost<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Schema validation tells us that a call is well formed, but not that the chosen tool or the values are right.
+The question that the next section answers is what can be guaranteed by construction, and what remains a matter of testing.</p>
+<h2>Constrained decoding: guaranteeing structure by construction</h2>
+<p>Guided generation is used to make LLM output usable under rigid formatting requirements that are either hard or costly to capture through fine-tuning alone<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+A common approach sets the probabilities of invalid tokens to zero after evaluating the whole vocabulary, which is equivalent to masking them before sampling<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Write the vocabulary as \(V\), with \(N = |V|\) often on the order of \(10^4\) or larger, and let \(\alpha \in \mathbb{R}^N\) be the model's scores for the next token<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Let \(\tilde{S}_t\) be the sequence of tokens generated so far, and let a mask \(m\) be a boolean vector over \(V\) that depends on that sequence and restricts the support of the distribution<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The masked scores are \(\tilde{\alpha} = m(\tilde{S}_t) \odot \alpha\), where \(\odot\) is elementwise multiplication, so a zero in the mask removes that token's score before sampling<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Tokens that break the constraint therefore receive zero probability<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Take the regular expression \(([0-9]*)?\\.?[0-9]*\) for floating-point numbers, written as a finite-state machine (FSM): a tuple \((Q, \Sigma, \delta, q_0, F)\) of states \(Q\), alphabet \(\Sigma\), transitions \(\delta\), start state \(q_0\) and accept states \(F\)<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Generation is a walk: the automaton starts in state 0, and each sampled token advances it along a transition, so the state is tracked without rereading the whole output<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+In the authors' example, state 0 masks the token "A", and sampling the multi-character token ".2" moves the automaton to state 3, where only "42" and "1" remain valid<sup id="fnref11:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Looping through the whole vocabulary at each step is the costly part, so the authors precompute a map \(\sigma: Q \to \mathcal{P}(V)\) from each state to the tokens it accepts<sup id="fnref12:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+With a hash map for \(\sigma\), the masking step costs \(O(1)\) on average, though the index needs memory proportional to the number of states \(|Q|\)<sup id="fnref13:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+For a naively built index for a slightly augmented Python grammar, the authors report a size of only around 50 MB<sup id="fnref14:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>For grammars such as JSON or Python, the authors extend the approach with pushdown automata (PDA), which add a stack, and the index for a PDA must be a trie so that queries can be made against the parser's stack values<sup id="fnref15:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The guarantee is that the output conforms to the grammar or regular expression, because only tokens that keep a valid parse remain unmasked<sup id="fnref16:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The guarantee does not cover the meaning of values, so a schema-valid field can still hold a wrong number or a false fact.
+The speed claims rest on a timing comparison with the Guidance library on one GPT-2 setup, so they are experimental evidence on one configuration rather than a proof<sup id="fnref17:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>The Model Context Protocol: one standard for connecting tools</h2>
+<p>Every application that wants to use a tool has traditionally needed its own connector to that tool, so an engineer wiring a coding agent to a database wrote custom function definitions, serialized JSON schemas into prompts and built a bespoke execution loop<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The source compares this to the early 2000s, when each device needed its own cable until USB-C replaced them with one reversible connector and a standard protocol<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The Model Context Protocol (MCP), open-sourced by Anthropic, plays that role for AI applications, letting any client discover and invoke tools across local or remote data sources without custom glue code<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>MCP uses a client-server architecture in which the agent harness is the host or client and external tools run as isolated MCP servers<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Messages are JSON-RPC 2.0 requests and responses carried over a local standard I/O pipe (stdio) or Server-Sent Events (SSE) over HTTP for remote servers<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+A server exposes resources (read-only context such as database schemas), prompts (parameterized templates) and tools (executable functions with side effects)<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+A client finds and uses a server in three steps: an initialize handshake, discovery with tools/list, and execution with tools/call<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Consider an agent that must answer questions about a product database.
+The developer registers a database server in the project's configuration file, giving the command that starts it, and the client starts the process over stdio and loads its schemas<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The server exposes a tool named query_database, described as a read-only SQL query, with one required string parameter query<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+When the model decides to count active users, the client sends tools/call with the tool's name and the SQL statement as arguments, and the server's result goes back to the model<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The protocol standardizes the message format, the discovery and invocation steps, and how servers describe their tools, so one server can serve any compatible client<sup id="fnref11:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Each tool publishes an exact JSON Schema describing required parameters, parameter types, and descriptions<sup id="fnref12:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The source estimates that a server's tool schemas occupy roughly 1,200 to 2,500 prompt tokens for 20 database tools, a cost that prompt caching reduces across turns<sup id="fnref13:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+This is a practitioner tutorial centred on one client, Claude Code, not a protocol specification, and its latency and token figures are the author's estimates rather than measured results<sup id="fnref14:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<h2>Control loops: ReAct and why interleaving reasoning with acting works</h2>
+<p>A ReAct agent is a language model that interleaves reasoning and acting, prompting the model to generate verbal reasoning traces and actions for a task in an interleaved manner<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+At time step \(t\) the agent receives an observation \(o_t\) and takes an action \(a_t\) under a policy \(\pi(a_t \mid c_t)\), where \(c_t\) is the history of earlier observations and actions up to \(o_t\)<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Chain-of-thought reasoning is a static black box not grounded in the world, which leads to fact hallucination and error propagation<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Acting-only agents lack abstract reasoning about goals, and in an ALFWorld example they kept producing hallucinated actions after misreading the state<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In ReAct, a thought changes no external state and only extends the context, used to decompose goals, track progress and handle exceptions, while actions fetch the information the reasoning needs<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>On HotpotQA, a question answering benchmark, the agent has three actions on a simple Wikipedia interface: Search[entity], Lookup[string] and Finish[answer]<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In a trace on the elevation range of the area the eastern sector of the Colorado orogeny extends into, the agent issues Search[Colorado orogeny], looks up the eastern sector, searches the High Plains, and then issues Finish with a range of about 1,800 to 7,000 ft<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+With PaLM-540B and few-shot prompting, ReAct scored 27.4 exact match on HotpotQA against 29.4 for chain-of-thought, but 60.9 against 56.3 on Fever, a fact verification benchmark<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In a manual analysis of 200 HotpotQA trajectories, hallucination was the major failure of chain-of-thought at 56%, while ReAct's main failure was reasoning error at 47%<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+On ALFWorld, a text-based household game, the best ReAct trial reached 71% success against 45% for the best acting-only trial<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+These are few-shot results for one frozen model on benchmark subsets, so they show the effect on these tasks, not general superiority<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The planning source distinguishes deliberative planners, which commit early to a sequence and pay for replanning when the world diverges, from reactive planners, which decide one step at a time<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The source argues the right choice depends on the environment's predictability, so step-by-step loops suit high-novelty tasks such as web research<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Loops can fail by repetition, drift, or never stopping.
+Repetition is the case where the model regenerates earlier thoughts and actions, which the authors counted as a reasoning error<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Drift is the case where a noninformative search derails the reasoning, which accounted for 23% of ReAct's errors<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The authors capped ReAct at 7 steps for HotpotQA and 5 for Fever, and found that more steps did not improve results<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Beyond the basic loop: plan-and-execute, reflection and tree search</h2>
+<p>The ReAct loop of thought, action and observation handles simple tasks well, but complex goals require the agent to think ahead, decompose work into subtasks and recover when a step fails<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Three successors address this: plan-and-execute commits to a plan before acting, reflection revises an answer after criticising it, and tree search explores several branches before committing<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Plan-and-execute first generates a numbered list of steps, then executes each step and checks results against expectations after each one<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+If a step fails, the agent revises the plan, which keeps the reasoning transparent and easier to debug, but the plan stays fixed until replanning occurs<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+ReWoo, short for Reasoning WithOut Observation, plans all steps in one call and later steps refer to earlier results through placeholders such as $E1, so it cannot adapt when an intermediate result invalidates a later step<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The source's guidance, which is practitioner opinion rather than a measured result, is that most production agents start with plan-and-execute and add replanning after failures<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Reflection adds a critique step: a Responder writes an answer with a self-critique and follow-up search queries, and a Revisor uses retrieved results to produce a revised answer with references<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Reflection loops can cycle without progress, so the source recommends a maximum of two to three iterations and a good-enough threshold<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Tree search explores several candidate action sequences instead of one, keeping the promising ones rather than committing to the first path<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Language Agent Tree Search (LATS) applies Monte Carlo tree search, a method that grows a search tree by repeated sampling, to agent actions<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Each iteration selects a node by a UCB1 score, which balances options with high estimated value against options visited few times, then expands and evaluates it, and backpropagates the result to its parents<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Its cost is high: a depth-3, branching-factor-3 tree has 40 nodes, each needing one call, which the source puts at 8 times a five-call greedy run<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The choice turns on cost against the price of a wrong action: the source advises reserving tree search for high-stakes decisions where a wrong action costs far more than the extra compute<sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Plan-and-execute suits tasks with clear subtasks and dependencies, while ReAct suits exploratory work where each observation may change the next step<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The ReAct paper reports that its loop could repeat earlier thoughts and actions without stopping, so a step limit matters for any loop<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>Memory: managing the context window and storing what outlives it</h2>
+<p>A language model reads a fixed-length context window, and that window is limited<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Because of this limit, a model can support only a few dozen back-and-forth messages or reason about a short document before exceeding its maximum input length<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Extending the window directly is costly, because self-attention makes computational time and memory grow quadratically with context length<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Longer context also does not guarantee use, since recent research cited by the authors finds that long-context models struggle to use additional context effectively<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>MemGPT answers this with virtual context management, which gives the illusion of extended memory by moving data between a small main context and external storage, much as an operating system pages data between main memory and disk<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Main context holds the prompt: read-only system instructions, a fixed-size read/write working context for key facts, and a first-in-first-out queue of recent messages<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+External storage holds the full message history in recall storage and arbitrary-length text in archival storage, both outside the window<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The model moves data itself by emitting function calls, and it can chain several calls before control returns to the user<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+When the prompt reaches 70% of the window, the system inserts a memory-pressure warning so the model can save important content to working or archival storage<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+At 100% of the window, the queue manager evicts a set share of messages and produces a new recursive summary from the old summary and the evicted messages<sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The evicted messages stay in recall storage and can be read again through function calls<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Consider an agent in a long conversation asked about a trip mentioned weeks earlier, when that detail has already been evicted from the queue.
+The agent issues a search call against recall storage, which holds the full message history, and answers from the retrieved text<sup id="fnref12:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>On deep memory retrieval, a consistency test about a prior conversation, MemGPT improved accuracy and ROUGE-L recall over fixed-context baselines<sup id="fnref13:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+On multi-document question answering, fixed-context baselines were capped by the retriever's quality, while MemGPT could page through more results<sup id="fnref14:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+On nested key-value retrieval, where a value may itself be a key, GPT-3.5 and GPT-4 dropped to zero accuracy at one and three nesting levels, while MemGPT with GPT-4 was unaffected by the number of levels<sup id="fnref15:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The limits are substantial: the document task used 50 sampled questions, and MemGPT with GPT-3.5 performed poorly because of weaker function calling<sup id="fnref16:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Plain retrieval selects documents once, before the model runs, so a fixed-context baseline never sees a document the retriever missed<sup id="fnref17:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+In MemGPT the model decides when and what to search and can repeat searches, so the memory it can use grows beyond what fits in the window<sup id="fnref18:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The authors' view, which is not a tested result, is that plain retrieval suffices when the questions are known in advance, while self-managed memory is worth its extra calls for long tasks where the agent must decide what to keep.</p>
+<h2>Several agents: orchestrator and workers, critics, hand-offs, and when one agent is enough</h2>
+<p>Splitting one task among several language model roles can give specialization, separate contexts, and a second model that checks the first<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The AutoGen authors present this as intuition and early evidence of promise, not as proof<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Because each agent can be developed, tested and maintained separately, the authors also present modularity as a benefit<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>In AutoGen the building block is the conversable agent, an entity with a role that can receive, react to and respond to messages, with capabilities supplied by a language model, a human, a tool, or a mix of these<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A user proxy is the built-in agent that stands in for the human: it can ask the person for input at configured points, and it can also execute code suggested by the language model<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Conversation programming has two steps: define the agents, then program their interaction through conversation-driven control<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>A two-agent critic loop is the simplest pattern: the assistant writes code, and the user proxy executes it and returns the output as feedback<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In the source's example, a request to plot stock price changes fails because the yfinance package is not installed; the assistant tells the user to install it, and the loop continues with revised code<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<ul>
+<li>Orchestrator and workers: a Commander delegates to a Writer, which crafts code, and a Safeguard, which checks it before execution<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Dynamic group chat: a GroupChatManager selects the next speaker, collects that speaker's response and broadcasts it to the others<sup id="fnref15:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Nested chat: one agent holds the current conversation while invoking a conversation with another agent, depending on the message content<sup id="fnref16:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+</ul>
+<p>In the OptiGuide coding application, the authors report that a multi-agent design raised the F-1 score for identifying unsafe code by 8% with GPT-4 and 35% with GPT-3.5-turbo, compared with a single agent<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In a dynamic group chat pilot on 12 manually crafted tasks, the role-play speaker prompt gave a higher success rate and fewer LLM calls than a purely task-based prompt<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+These are small studies run by the framework's developers, so they show feasibility rather than a general ranking of patterns.</p>
+<p>More agents mean more model calls, and the authors warn that as workflows grow more complex, it may become difficult to log and adjust them, risking incomprehensible chatter among agents<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+For subtasks that need no back-and-forth troubleshooting, the source says a one-directional pipeline built with other libraries can be enough<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Kapoor and colleagues argue that cost must be reported alongside accuracy, because simple baselines can match costly complex agents<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<h2>Testing agents and bounding cost, latency, loops and failures</h2>
+<p>A single accuracy number hides what an agent costs, so the authors argue that agent evaluations must be cost-controlled<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Language models are stochastic, so calling a model several times and keeping a passing answer can raise accuracy without any better agent design<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The authors plot accuracy against dollar cost as a Pareto frontier: an agent is on the frontier if no other agent is significantly better on both measures<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+On HumanEval, the warming baseline, which raises temperature across retries, matched the best complex agent's accuracy at much lower cost, and escalation from a cheap model to costlier ones strictly improved accuracy while costing less than half of LDB (GPT-3.5), an empirical finding on one benchmark<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Total cost has a fixed part, a one-time cost of tuning prompts and few-shot examples, and a variable part paid on every run that depends on input and output tokens<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+In the authors' HotPotQA experiment, joint optimization of accuracy and token count cut variable cost by 53% for GPT-3.5 at similar accuracy<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Because prices change, the authors recommend reporting input and output token counts alongside dollar costs<sup id="fnref8:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>The authors argue that model evaluation and downstream evaluation have different needs, and that a developer choosing an agent needs dollar cost rather than proxies such as parameter count<sup id="fnref9:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The more general the intended agent, the more its held-out set should differ from the training set, and most surveyed benchmarks lacked an appropriate holdout set<sup id="fnref10:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Seven of 17 surveyed benchmarks had no holdout set and no plan to add one<sup id="fnref11:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+A lookup table can reach 100% accuracy on many agent benchmarks, which is why held-out test sets matter<sup id="fnref12:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+In a WebArena case study, the top agent hardcoded policies for specific tasks, which would fail if a website changed its URL structure<sup id="fnref13:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Many reported accuracies lay above the maximum of five reproduction runs, and the high cost of agent runs makes error bars rare, an empirical finding from the authors' reproduction attempts<sup id="fnref14:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+As a practical cost bound, the SWE-Agent authors capped each task at USD 4, and a full SWE-bench run at that cap could cost over USD 8,000<sup id="fnref15:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The authors' conclusion recommends cost-controlled comparisons, separating model and downstream evaluation, preventing shortcuts with appropriate hold-outs, and greater standardization of evaluation practices<sup id="fnref16:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>A practitioner guide recommends capping steps, tokens and money per run, and limiting reflection to two or three iterations with a good-enough stopping threshold; this is advice, not a measured result<sup id="fnref18:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Schema validation can reject malformed output so that the model is retried until it parses, a claim the guide asserts rather than measures<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<h2>Comparing the approaches side by side</h2>
+<p>The table compares the approaches by the limitation each addresses, the evidence behind it, and a rule of thumb for choosing.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Limitation addressed</th>
+<th>Evidence</th>
+<th>Rule of thumb</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unconstrained prompting</td>
+<td>Output format not guaranteed</td>
+<td>Not measured here</td>
+<td>Free text that a person reads<sup id="fnref22:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Constrained decoding</td>
+<td>Output must always parse</td>
+<td>Syntax guaranteed by construction; efficiency experimental</td>
+<td>Malformed output is unacceptable<sup id="fnref23:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Context-only memory</td>
+<td>Context window is fixed and limited; earlier information falls out of it</td>
+<td>Conceptual in these sources</td>
+<td>Short conversations that fit the window<sup id="fnref23:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>Paged or retrieved memory</td>
+<td>Context window is fixed and limited; earlier information falls out of it</td>
+<td>Experimental: MemGPT on document QA and nested key-value retrieval</td>
+<td>Information that outlives the window, or exceeds it<sup id="fnref24:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>ReAct</td>
+<td>Chain-of-thought hallucinates; cannot consult the world</td>
+<td>Experimental: HotpotQA, Fever, ALFWorld, WebShop</td>
+<td>Next step depends on what is found<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>Orchestrator, critic, hand-off</td>
+<td>Separate roles and checks</td>
+<td>Experimental in AutoGen</td>
+<td>Add when a second check or role is needed<sup id="fnref17:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Context-only memory keeps everything in the window, but the window is limited and long context costs more and is not used effectively<sup id="fnref19:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Paged or retrieved memory moves facts to external storage and brings back what is needed, and MemGPT showed this experimentally on document question answering and nested key-value retrieval<sup id="fnref20:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+So the sources favour context-only memory for short conversations that fit the window, and paging or retrieval once information must outlive a conversation.</p>
+<p>Constrained decoding guarantees that the generated text is structured as its grammar requires, which makes it reliable as an interface<sup id="fnref18:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The source's guarantee covers the structure of the output, not the correctness of the values inside it<sup id="fnref19:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>Summary and self-check questions</h2>
+<p>The main design principles are these.
+Start with the simplest agent that could work, because simple baselines matched complex agents on HumanEval at a fraction of the cost<sup id="fnref17:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Make outputs structured and validated, since constrained decoding guarantees that the generated text follows its grammar<sup id="fnref20:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Bound the loop, because ReAct traces sometimes repeated the same thoughts and actions without stopping<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Manage context deliberately, since paging data between context and external storage lets a fixed window act larger<sup id="fnref21:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Add agents only when justified, because multi-agent conversation has its own design costs.
+Measure cost together with accuracy, because accuracy alone can be improved by retrying<sup id="fnref18:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<p>Answer these questions to check your understanding.</p>
+<ul>
+<li>Why does constrained decoding guarantee the syntax of the output<sup id="fnref21:5"><a class="footnote-ref" href="#fn:5">5</a></sup>?</li>
+<li>What problem does the Model Context Protocol solve?</li>
+<li>Why does ReAct reduce hallucination compared with chain-of-thought alone<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>?</li>
+<li>How does paging let a fixed context window act larger<sup id="fnref22:7"><a class="footnote-ref" href="#fn:7">7</a></sup>?</li>
+<li>When does a single agent suffice?</li>
+<li>Why can a cost-aware evaluation change which agent is best<sup id="fnref19:8"><a class="footnote-ref" href="#fn:8">8</a></sup>?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K., Cao, Y. (2022). <em>ReAct: Synergizing Reasoning and Acting in Language Models</em>. arXiv preprint 2210.03629. Cited at pages 1, 2, 3, 4, 5, 6, 7, 8, 16.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>llmbook.icsgen-ai.org (n.d.). <a href="https://llmbook.icsgen-ai.org/part-6-agentic-ai/module-26-ai-agents/section-26.2.html"><em>Section 26.2: Planning &amp; Agentic Reasoning</em></a>. llmbook.icsgen-ai.org (guide).&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Wu, Q., Bansal, G., Zhang, J., Wu, Y., Li, B., Zhu, E., Jiang, L., Zhang, X., Zhang, S., Liu, J., et al. (2023). <em>AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation</em>. arXiv preprint 2308.08155. Cited at page 1.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>The Agentic Engineering Guide (n.d.). <a href="https://agents.siddhantkhare.com/30-structured-outputs"><em>Ch. 30: Structured Outputs &amp; Function Calling · The Agentic Engineering Guide</em></a>. agents.siddhantkhare.com (guide).&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Willard, B. T., Louf, R. (2023). <em>Efficient Guided Generation for Large Language Models</em>. arXiv preprint 2307.09702. Cited at pages 1, 2, 4, 5, 6, 7, 11, 14, 16.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>narenvadapalli.com (2026). <a href="https://www.narenvadapalli.com/blog/mcp-model-context-protocol-claude-code-tool-integration"><em>Model Context Protocol (MCP): Tool Integration in Claude</em></a>. narenvadapalli.com (blog).&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Packer, C., Wooders, S., Lin, K., Fang, V., Patil, S. G., Stoica, I., Gonzalez, J. E. (2023). <em>MemGPT: Towards LLMs as Operating Systems</em>. arXiv preprint 2310.08560. Cited at pages 1, 2, 3, 5, 6, 7, 8.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Kapoor, S., Stroebl, B., Siegel, Z. S., Nadgir, N., Narayanan, A. (2024). <em>AI Agents That Matter</em>. arXiv preprint 2407.01502. Cited at pages 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 27.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
