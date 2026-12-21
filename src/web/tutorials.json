@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/ai-in-production.html",
+  "title": "Running Language-Model Applications in Production: A Tutorial on Large Language Model Operations",
+  "date": "2026-12-21",
+  "summary": "For an AI practitioner who knows how a language model works inside, prompting, retrieval, evaluation and how to build an agent, but has never run one in production: what changes when a language-model application goes to production; tracing and observability of model calls and agent steps; cost and latency budgets: what to measure and how to budget; monitoring quality online and detecting drift; caching: exact, semantic and prompt caching; routing between models and falling back when a provider fails; rate limits, retries, backoff and timeouts; releasing a prompt or model change safely; comparing the main approaches side by side; from 11 sources, every cited statement checked (85% of a sampled audit fully supported).",
+  "chapter": 67
+ },
+ {
   "href": "/static/agentswarm/building-agents.html",
   "title": "Building Agents on Language Models: An Engineering Tutorial",
   "date": "2026-12-21",
