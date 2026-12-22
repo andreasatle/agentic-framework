@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/guardrails.html",
+  "title": "Guardrails and Safety in Language-Model Applications: An Engineering Tutorial on Defending, Filtering, Refusing, Protecting Data, Checking Claims and Red-Teaming",
+  "date": "2026-12-21",
+  "summary": "For an AI practitioner who knows prompting, retrieval, evaluation, and how to build an agent and run it in production, but has never designed an application's defences: the threat model: how direct and indirect prompt injection work; limiting what an injected instruction can do: separation, least privilege, confirmation, and design-level defences; input and output filters: classifiers and rules, and where they fail; refusals and over-refusal: tuning and measuring them; protecting private data in prompts, logs and outputs; checking outputs for unsupported claims; red-teaming your own product and measuring whether a defence works; comparing the main approaches side by side; from 11 sources, every cited statement checked (80% of a sampled audit fully supported).",
+  "chapter": 68
+ },
+ {
   "href": "/static/agentswarm/ai-in-production.html",
   "title": "Running Language-Model Applications in Production: A Tutorial on Large Language Model Operations",
   "date": "2026-12-21",
