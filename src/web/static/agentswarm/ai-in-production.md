@@ -17,31 +17,30 @@ The rest of the tutorial answers seven questions: how to trace calls, monitor qu
 
 ## Tracing and observability of model calls and agent steps
 
-A customer asks a support agent to refund one order, and the agent refunds a different one[1].
-Every HTTP call returns 200, latency stays normal, and the dashboards show nothing wrong[1].
-Uptime and latency show that the system responded, not whether the agent chose the right order, the right tool or the right context[1].
+Uptime and latency show that a system responded, but not whether an agent chose the right order, called the right tool or carried the right context into its next step[1].
 Agent observability therefore records the observable steps of a run: model requests, tool calls, state changes and decision metadata[1].
 
 A trace is the record of one agent run, made of spans that share a trace context[1].
 A span is one timed operation, and every span except the root references a parent, so the parent-child nesting turns a flat log into an execution path[1].
 In the refund example, a root invoke_agent span holds a plan span with its LLM call, an execute_tool lookup_order span, a nested invoke_agent refunds-agent span with an execute_tool issue_refund span, and a final chat span that writes the reply[1].
-Crossing process boundaries requires trace context propagation in headers, because without it the traces stay disconnected and must be correlated by ID afterwards[1].
+Crossing process boundaries requires trace context propagation in headers; without it, the traces stay disconnected and must be correlated by ID afterwards[1].
 
-For each LLM call, capture the prompt and response, the model and its version, input and output token counts, latency, outcome and cost.
+For each LLM call, the source's explicit guidance covers the LLM span's input and output messages, which show what the model received and returned[1].
+The source tracks the duration of each LLM, tool and memory span, and it places cost at the gateway layer rather than on the agent span[1].
+It does not prescribe per-call model version or per-call cost capture.
 For each tool call, capture the tool name, a call ID, the outcome and, where policy allows, the arguments, and record each retry as its own span[1].
-Full content makes an incident explainable but is sensitive, since arguments and results often contain customer data and some SDKs capture it by default, so a capture policy must be set first[1].
-Metadata-only traces are safer and cheaper, but they cannot show what the model received, which is often the question an incident turns on.
+Full content makes an incident explainable but is sensitive, since arguments and results often contain customer data and some SDKs capture content by default[1].
+Metadata-only traces are safer but cannot show what the model received, which is often what an incident turns on.
 
 A gateway between the application and the model providers emits its own spans, so each request and each attempt can be seen[4].
-In LangSmith's gateway, a gateway.request span is shown with gateway.attempt #N spans for its tries, and gateway metadata records selected_model and fallback_trigger, so a fallback can be investigated[4].
+In LangSmith's gateway, a gateway.request span has gateway.attempt #N spans for its tries, and gateway metadata records selected_model and fallback_trigger, so a fallback can be investigated[4].
 Traces feed evaluation: offline evaluation runs a fixed task set before release, online evaluation scores production traces, and a production trace that fails an evaluator becomes a new offline case[1].
 
 To start without rebuilding the stack, switch on the tracing your agent framework already emits, add manual spans for custom tools and state changes, and export over OpenTelemetry so the backend stays separate from the framework[1].
 Propagate one shared trace ID through the gateway, retrieval and model server, and use consistent event names so dashboards stay comparable across releases[5].
-The OpenTelemetry GenAI conventions are still in Development status, so pin instrumentation library versions to stop attribute names shifting[1].
+The OpenTelemetry GenAI conventions are still in Development status, so pin instrumentation library versions so that attribute names do not shift[1].
 
 The tooling falls into three kinds: automatic instrumentation from agent frameworks, manual instrumentation to fill the gaps, and OpenTelemetry as the fallback that emits OTLP directly[1].
-Gateway telemetry for cost and latency per provider sits in a separate traffic layer[1].
 The sources give no measured evidence that one tracing tool detects more incidents than another.
 
 ## Cost and latency budgets: what to measure and how to budget
@@ -176,8 +175,8 @@ The practitioner's cost figures come from one project and are not a general meas
 
 ## Rate limits, retries, backoff and timeouts
 
-Every remote call needs an explicit timeout, and the source's advice to set one on every remote call also guides how to set timeouts for model calls[11].
-Defaults are often long or missing: in boto3 the connect and read timeouts both default to 60 seconds, and the AWS SDK for Java 2.x has no default for the total API call[11].
+Every remote call needs an explicit timeout, because a default can be long or missing altogether[11].
+In boto3 the connect and read timeouts both default to 60 seconds, and the AWS SDK for Java 2.x has no default for the total API call[11].
 A slow call holds memory, threads, connections and ephemeral ports while it waits, so a slow dependency can exhaust a caller's threads before it returns any error[11].
 Generations are long and variable, so a connect timeout, a time-to-first-token (TTFT) timeout and a total deadline each bound a different failure.
 
@@ -191,38 +190,35 @@ $$
 \mathrm{delay}(k) = \min\left(\mathrm{cap},\ \mathrm{base} \times 2^{k}\right)
 $$
 
-Space retries with capped exponential backoff and full jitter, where $k$ is the attempt number, $\mathrm{base}$ is the first delay and $\mathrm{cap}$ is the longest delay allowed, so the backoff grows exponentially and then stops growing[11].
-With full jitter, the actual wait is drawn uniformly from 0 to $\mathrm{delay}(k)$.
-Without jitter, clients that failed together retry together, while full jitter spreads retries into a steady trickle instead of synchronized bursts[11].
+Space retries with capped exponential backoff, where $k$ is the attempt number, $\mathrm{base}$ is the first delay and $\mathrm{cap}$ is the longest delay allowed[11].
+With full jitter, the actual wait is drawn uniformly from 0 to $\mathrm{delay}(k)$, so clients that failed together do not retry together[11].
 The AWS simulations cited by the source report that backoff without jitter does more total work and takes longer to finish than either jittered approach[11].
 
 Retry at one layer only, usually the one closest to the failing dependency, and let every other layer fail fast[11].
-Retries also consume the latency budget, since a request that times out and retries spends two hops' worth of time while counting as one logical request[5].
 Each fallback attempt is recorded as a numbered attempt span within the request trace[4].
 
 Suppose the end-to-end p99 target is 6 seconds, the TTFT timeout is 2 seconds and the total deadline is 6 seconds.
 If the first attempt stalls at the 2-second timeout, a retry after a random wait of up to 1 second starts at about 3 seconds, and a second attempt could finish near 6 seconds, which leaves no room for a fallback.
 So the remaining deadline, not the attempt count, should decide whether a fallback runs.
-The source is an AWS practitioner guide on SDK retries, not an LLM-specific measurement, so the numbers in this example are arithmetic and the recommended values are practitioner advice[11].
+The source is an AWS practitioner guide on SDK retries, not an LLM-specific measurement, so the example's numbers are arithmetic and the recommended values are practitioner advice[11].
 
 ## Releasing a prompt or model change safely
 
 Releasing a prompt or model change is hard for reasons ordinary software releases do not share[3].
 An LLM rollout has no unit tests that pin down the right answer, its failures are diffuse, and its signals arrive late[3].
-Output is also non-deterministic, and the source reports up to 15% accuracy variation across runs with identical inputs[3].
-Cost is a variable too: a model that is 20% better can be 3x more expensive per call[3].
+Output is also non-deterministic, and cost is a variable: the source says a model that is 20% better can be 3x more expensive per call[3].
 
 The first gate is offline evaluation on a fixed set, scored by a judge model or by human labels[3].
-Strong judges such as GPT-4 reached over 80% agreement with human preferences on MT-bench[8].
+On MT-bench, strong judges such as GPT-4 reached over 80% agreement with human preferences, an experimental result that supports using a judge[8].
+That agreement does not show that a candidate is safe to release.
 
 Shadow traffic duplicates production requests to the candidate while users still receive the production answer, so it has zero user impact[3].
 It catches cost blow-ups, length regressions, changed refusal rates and hard errors, but not the quality difference users would perceive, so it is a smoke test rather than a quality guarantee[3].
 
 A canary then exposes real users to the candidate in steps, for example 10%, 25%, 50%, 75% and 100%, with a gate at each step[3].
-A gate is a threshold on a metric that must hold before the rollout advances to the next step.
 The gates watch latency percentiles (p50, p95 and p99, the 50th, 95th and 99th percentile latency), cost per request, error and refusal rate, output-length distribution and user-feedback rate[3].
 Gates must sit above the noise floor, the run-to-run variation a metric shows with no real change in the candidate[3].
-Each step must run long enough to collect samples, since at 1% of traffic with 10 requests per minute the source counts only 50 to 150 data points per window[3].
+Each step must run long enough to collect samples: at 1% of traffic with 10 requests per minute, the source counts only 50 to 150 data points per window[3].
 A/B testing comes after stability is confirmed, and is optional when the candidate is only an improved version of the same model[3].
 
 Rollback speed is decisive: if rollback requires a redeploy, you are too slow[3].
@@ -230,12 +226,11 @@ Traffic policy lives in configuration or feature flags, and models are reference
 Rolling back then means flipping the flag and restoring the previous digest, which the source puts at seconds[3].
 
 As a worked example, suppose the 10% canary shows cost per request 24% above baseline.
-The source sets a cost breach at more than 20% above baseline, so a 24% rise breaches that gate, while a 15% rise would not[3].
+The source sets a cost breach at more than 20% above baseline, so the 24% rise breaches that gate, while a 15% rise would not[3].
 
 The source's thresholds, such as 1.5x p99 latency, 2x error and refusal, and 1.5x feedback, are practitioner choices, and it presents no experiment that fixes them[3].
-The 15% non-determinism figure, the 3x cost example and the 40% spike are likewise stated without a measured study behind them[3].
-The drift source gives a noise floor of about ±2% on rubric pass rate as practitioner guidance, not a measured result[7].
-The measured evidence here is the MT-bench agreement result between judges and humans, which does not show that a candidate is safe to release[8].
+Its 15% non-determinism figure is labelled as measured: up to 15% accuracy variation run-to-run on identical eval sets[3].
+Its 3x cost example is stated as an example, not as a measured case[3].
 
 ## Comparing the main approaches side by side
 
@@ -249,7 +244,7 @@ The table compares the approaches by what each gains over a simpler option, its 
 | Semantic cache | Answers paraphrases; about 0.3 s on a hit | Negative hits; best hit rate under 90% | Experimental[9] |
 | Prefix cache | Cuts cost; savings scale with shared prefix | Exact prefix match only; a moving early token busts it | Opinion[2] |
 | Static or classifier routing | Moves a role or message type to a cheaper model | Static ignores difficulty; classifier adds a call | Opinion[10] |
-| Cascade | Up to 98% cost cut matching GPT-4 on HEADLINES | Gain shown on each dataset and task | Experimental[6] |
+| Cascade | Up to 98% cost cut matching GPT-4 on the financial news task HEADLINES | Gain shown on each dataset and task | Experimental[6] |
 | Fallback | Survives a provider outage | Repeated errors add cost | Opinion[10] |
 | No retry | Fails fast | Transient errors reach users | Arithmetic |
 | Fixed retry | Recovers from brief faults | Synchronised clients cause retry storms | Arithmetic |
