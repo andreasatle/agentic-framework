@@ -1,0 +1,402 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Regulation and Responsible Use of AI for Builders of Language-Model Applications: A Tutorial on the European Union AI Act, Data Protection, Copyright, Liability and the United States Approach</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Regulation and Responsible Use of AI for Builders of Language-Model Applications: A Tutorial on the European Union AI Act, Data Protection, Copyright, Liability and the United States Approach</h1>
+<p class="note">Written by AgentSwarm on 24 December 2026 for an AI practitioner who builds and runs language-model applications, but has never had to work out which laws apply to one or what they require, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 87% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>The map: which rules touch a language-model application, and how to read their status</h2>
+<p>Several regimes can reach a language-model application: the EU Artificial Intelligence Act (AI Act), the General Data Protection Regulation (GDPR), copyright, liability rules, US federal, state and sector rules, and voluntary documentation frameworks.
+Each point carries one of three status labels.
+IN FORCE means binding and applying today, so the duty must be met now.
+NOT YET APPLICABLE means binding text whose start date has not arrived, so it is worth planning for but does not yet bind the builder.
+DISPUTED/PROPOSED means contested, proposed or not final, so it can change and should not be treated as settled.
+The example used throughout is a retrieval-based support assistant built on a third-party model, which answers customers from company documents.
+Its AI Act tier depends on its intended purpose, not on the model behind it, so a customer-support chatbot is usually a transparency-duty system<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The AI Act has applied since 2 August 2026, but its high-risk obligations were postponed by the Digital Omnibus on AI, Regulation (EU) 2026/1744<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The dates section holds the details.</p>
+<h2>The AI Act's risk classes and where a language-model application falls</h2>
+<p>The AI Act sorts systems by what they are intended to do and where they are used, not by the model underneath<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The same language model can therefore sit in a minimal-risk drafting tool and in a high-risk hiring tool<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Intended purpose means the use for which the provider intends the system, including the specific context and conditions of use<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Reasonably foreseeable misuse means use not in accordance with that purpose that may result from reasonably foreseeable human behaviour<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<ul>
+<li>Prohibited practices under Article 5 include manipulative techniques that cause significant harm and the exploitation of vulnerabilities due to age, disability or social or economic situation<sup id="fnref17:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Emotion inference in the areas of workplace and education institutions is prohibited, except where the use is intended for medical or safety reasons<sup id="fnref18:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>From 2 December 2026, two further prohibitions apply: generating intimate imagery of an identifiable person without consent, and generating child sexual abuse material<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>High-risk systems are products or safety components under Annex I that need third-party conformity assessment, or systems used for an Annex III purpose such as employment, education and essential services<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Transparency-duty systems under Article 50 include chatbots that interact with people and generators of synthetic content<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Minimal-risk systems, such as spam filters, carry no specific obligations under the Act<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+</ul>
+<p>A customer-support chatbot is usually a transparency-duty system, while a CV-ranking assistant used for recruitment is high-risk under Annex III point 4<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+An Annex III system is not high-risk if it poses no significant risk of harm, for example by performing a narrow procedural task, improving a completed human activity, or being preparatory<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+AI systems used in high-risk use-cases listed in an annex should be considered to pose significant risks of harm if the AI system implies profiling within the meaning of GDPR Article 4(4)<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A provider who considers a system not high-risk under the exception must document the assessment before placing it on the market and register it<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+General-purpose AI models sit outside these four tiers, in their own chapter of the Act<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<ul>
+<li>First, ask whether the intended use matches a prohibited practice; if so, stop<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Second, ask whether the system is a safety component or product under Annex I that needs third-party conformity assessment<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Third, compare the intended purpose as written in your documentation with the Annex III areas<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Fourth, check whether an Article 6(3) exception applies and whether the system profiles people, then record the tier and reasoning<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+</ul>
+<h2>Providers versus deployers: who owes what, and what a builder does in practice</h2>
+<p>The AI Act sets separate duties for providers and deployers of high-risk systems<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A provider develops a system, or has it developed, and places it on the market or puts it into service under its own name<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A deployer uses a high-risk system in accordance with the instructions for use that accompany it, and the Act requires deployers to take appropriate technical and organisational measures to do so<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+A company using a third-party model through an application programming interface still carries deployer duties<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Under Article 25, a builder becomes a provider by rebranding an existing high-risk system, substantially modifying one while it remains high-risk, or changing a non-high-risk system's intended purpose so it becomes high-risk<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>High-risk providers must manage risks, retain technical documentation and logs, design human oversight, meet accuracy and robustness requirements, complete conformity assessment and register systems<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Under Article 26, deployers must follow instructions, assign competent human oversight, ensure controlled input data is relevant, monitor operation and retain controlled logs for at least six months unless applicable law provides otherwise<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+They must report serious incidents, inform workers before workplace use and notify people subject to AI-assisted decisions in Annex III areas<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Covered public bodies and public-service providers must assess fundamental-rights impacts and notify results to the market surveillance authority<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Much of a third-party model deployer's compliance evidence is held by its provider, so secure documentation through procurement and contract before deployment<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+A builder should request the instructions, accuracy metrics, limitations, logging mechanisms and human-oversight information that the provider must supply.</p>
+<p>NOT YET APPLICABLE: these high-risk duties start on 2 December 2027 for Annex III systems and 2 August 2028 for Annex I products, as the section on dates explains<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<h2>General-purpose AI models, systemic-risk models and the Code of Practice</h2>
+<p>The AI Act sets its own duties for general-purpose AI models, because one model can sit inside many downstream AI systems and so places particular responsibilities on its providers<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The Commission's guidelines treat a model as general-purpose if its training compute, counted in floating-point operations (FLOP), exceeds \(10^{23}\) FLOP and it can generate language, text-to-image or text-to-video<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+A model is presumed to have systemic risk when its training compute exceeds \(10^{25}\) FLOP, and its provider must notify the Commission within two weeks<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+A builder who fine-tunes a model becomes a provider only in exceptional cases, namely when the modification uses more than one-third of the original model's training compute<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>All providers of general-purpose models must draw up technical documentation for the AI Office on request, give downstream providers information on the model's capabilities and limitations, put in place a copyright policy, and publish a sufficiently detailed summary of the training content<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Free and open-source models may be exempt from the documentation duties, but not from the copyright policy and training-content summary, and never when the model has systemic risk<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Providers of models with systemic risk must also perform standardised model evaluations, including adversarial testing, and assess and mitigate systemic risks at Union level<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+They must report serious incidents without undue delay and ensure adequate cybersecurity for the model and its physical infrastructure<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>The Code of Practice is a voluntary tool that providers can use to demonstrate compliance, and they may use other adequate means instead<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Its copyright chapter asks signatories to identify and comply with machine-readable rights reservations when crawling the web<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Its safety and security chapter asks systemic-risk signatories to adopt a framework, run evaluations and allocate clear responsibilities<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The Commission's guidelines are not legally binding, and only the Court of Justice can give an authoritative interpretation of the AI Act<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The Code itself is not law.</p>
+<p>A downstream builder using a third-party model should ask the provider for the documentation intended for downstream providers<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The obligations for general-purpose model providers entered into application on 2 August 2025<sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The guidelines state that from 2 August 2026 the Commission will enforce full compliance with these obligations, including through fines, so that date has passed and the enforcement powers are now in place as of 24 December 2026<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Models placed on the market before 2 August 2025 must comply by 2 August 2027<sup id="fnref12:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<h2>Transparency duties: chatbots, labelled content and deepfakes</h2>
+<p>IN FORCE since 2 August 2026: Article 50 sets transparency duties for certain AI systems, and they apply to a language-model builder whatever risk class the system falls in<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Providers must design systems that interact directly with people so that those people are told they are dealing with an AI system, unless this is obvious to a reasonably well-informed, observant and circumspect person<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A builder that puts its own name on a customer-support chatbot built on a third-party model is the provider for this duty and must make the disclosure clear in the interface.
+A deployer-only builder should ask the model provider for the information needed to design the disclosure and to show that the system meets the duty.
+Providers of systems that generate synthetic audio, image, video or text must mark outputs in a machine-readable format detectable as artificially generated, as far as technically feasible<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Deployers must disclose deepfakes, and AI-generated text published to inform the public on matters of public interest, unless the text has undergone human review or editorial control with a person holding editorial responsibility<sup id="fnref15:3"><a class="footnote-ref" href="#fn:3">3</a></sup><sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The information must be given clearly and at the latest at the first interaction or exposure<sup id="fnref16:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A customer service chatbot that is not used for an Annex III purpose is classed as transparency risk, not minimal risk<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+A separate Code of Practice on transparency of AI-generated content exists, distinct from the Code of Practice for general-purpose AI models<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The grace period for machine-readable marking of systems already on the market ended on 2 December 2026<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The sources do not say how the Digital Omnibus affects the marking duty beyond that grace period, and they do not give the transparency Code's status, so check the current text before relying on either point.</p>
+<h2>When each part applies: the AI Act timeline and the Digital Omnibus</h2>
+<p>The AI Act entered into force on 1 August 2024, but its obligations switch on in stages, and the Digital Omnibus on AI moved the later high-risk dates<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The Omnibus was proposed on 19 November 2025, agreed on 7 May 2026, adopted in June, signed on 8 July as Regulation (EU) 2026/1744, and in force from 27 July 2026<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<ul>
+<li>1 August 2024, IN FORCE: the Act enters into force<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>2 February 2025, IN FORCE: prohibited practices, definitions and AI literacy; the Omnibus reworded the literacy duty to a duty to take measures<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>2 August 2025, IN FORCE: duties for general-purpose AI model providers, national authorities, the penalty regime and EU governance<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>2 August 2026, IN FORCE and applicable now: general application, transparency under Article 50, and AI Office enforcement over general-purpose models<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>2 December 2026, passed as of 24 December 2026: the two added prohibitions on non-consensual intimate imagery and child sexual abuse material apply from this date<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>2 December 2026, passed as of 24 December 2026: the grace period for machine-readable marking under Article 50(2) for AI systems already on the market ended on this date<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>2 December 2027, NOT YET APPLICABLE: high-risk obligations for Annex III systems<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>2 August 2028, NOT YET APPLICABLE: high-risk obligations for systems embedded in regulated products under Annex I<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>2 August 2030, NOT YET APPLICABLE: the deadline for high-risk systems used by public authorities<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+</ul>
+<p>The delay does not change the prohibitions, AI literacy, the general-purpose model duties, the transparency duties or the penalties, which already apply<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A high-risk system already on the market is caught only if its design changes significantly, and systems used by public authorities must comply by 2 August 2030<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+For the worst breaches, fines reach EUR 35 million or 7% of worldwide annual turnover, whichever is higher<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The Omnibus is now law as Regulation (EU) 2026/1744, whereas the Commission's high-risk classification guidelines remain a draft<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<h2>Personal data under the GDPR: prompts, logs, retrieval and training</h2>
+<p>The GDPR, the EU's general data protection regulation, is binding law in force, and it applies when a language-model application processes personal data, meaning information relating to an identified or identifiable natural person<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The Opinion on AI models is authoritative guidance from the European Data Protection Board, not a court ruling, and it is addressed to supervisory authorities<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+A company that calls a third-party model through an API still carries duties as a controller under the GDPR, and much of the documentation it needs is held by the provider<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The data flow is the right unit of analysis, because each stage can have different roles and legal bases.</p>
+<ul>
+<li>User prompts: the builder is usually the controller for personal data users type in, and the provider's role depends on the contract<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</li>
+<li>Stored logs: logs are a separate processing activity with their own purpose, so the builder should document that purpose and minimise what is kept<sup id="fnref15:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</li>
+<li>Retrieval index over documents: where the index holds personal data from company files, the builder should assess necessity and consider less intrusive alternatives<sup id="fnref16:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</li>
+<li>Fine-tuning and training: where personal data shapes model parameters, the Opinion's anonymity and legal-basis questions apply, and a deploying controller should assess whether the model was developed by unlawfully processing personal data<sup id="fnref17:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</li>
+</ul>
+<p>The GDPR establishes no hierarchy between the different legal bases in Article 6(1)<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The Opinion applies a three-step test: the interest must be lawful, clearly articulated and real; the processing must be necessary for it, with no less intrusive way to achieve it; and the interest must not be overridden by the interests and fundamental rights of data subjects<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Data subjects' reasonable expectations weigh heavily in the balancing step, and a privacy notice that mentions a use does not by itself show that people expect it<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Where legitimate interest is the basis, data subjects keep the right to object under Article 21 GDPR<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Mitigating measures are safeguards beyond what the GDPR already requires; for web-scraped training data they include excluding sites that object to scraping and offering an opt-out list<sup id="fnref7:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+For deployment, the Opinion suggests output filters to prevent storage or regurgitation of personal data, and publishing the balancing test<sup id="fnref8:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Whether a model is anonymous is a case-by-case assessment, not a presumption, because AI models trained on personal data cannot in all cases be considered anonymous<sup id="fnref9:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Information from the training data may remain absorbed in a model's parameters and may ultimately be extractable from the model<sup id="fnref10:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Data subjects can request deletion of unlawfully processed personal data under Article 17 GDPR, and supervisory authorities may order erasure on their own initiative<sup id="fnref11:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+A data protection impact assessment is an important element of accountability where processing is likely to result in a high risk to individuals<sup id="fnref12:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+A provider's AI Act declaration of conformity may not be conclusive under the GDPR, but authorities may take it into account when investigating a specific model<sup id="fnref13:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The sources available for this section do not address international transfers in detail, so transfers should be checked against the GDPR's transfer rules.
+Open questions include how authorities will test anonymity claims, how erasure from a model can be shown, and how the Opinion's scenarios apply to specific cases.</p>
+<h2>Copyright and training data: EU exceptions, US fair use and where the cases stand</h2>
+<p>The EU and the United States start from different designs.
+US fair use is decided case by case under four factors in 17 U.S.C. §107: purpose and character of the use, nature of the copyrighted work, amount and substantiality of the part used, and effect on the market for the work<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The 2025 US rulings applied this test to large-scale model training<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<ul>
+<li>Thomson Reuters v. Ross Intelligence (US, 2025): decided against Ross, whose competing tool was built from Westlaw content; three of four factors went against it<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+<li>Bartz v. Anthropic (US, 2025): training on books was held transformative and fair use; the sources do not say whether the ruling is final<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+<li>Kadrey v. Meta (US, 2025): analytical training was held fair use because no market harm was shown; it is a companion ruling to Bartz<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</li>
+<li>Getty Images v. Stability AI (UK High Court, 4 November 2025): the primary copyright claims were abandoned, the model was held not to be an infringing copy, and Getty won a narrow trade mark point; the appeal was scheduled to be heard on 10 November 2026, and the sources do not report its outcome<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</li>
+<li>GEMA v. OpenAI (Munich Regional Court I, 11 November 2025): memorised lyrics were held to be reproduction, and the TDM exception was held not to cover memorisation; the judgment is not final<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</li>
+<li>GEMA v. Suno (Munich, 31 July 2026): the court found memorisation and rejected the TDM defence; the judgment is not final<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</li>
+</ul>
+<p>The Munich Regional Court held that the text and data mining exception in Section 44b of the German Copyright Act (UrhG) permits reproductions to obtain information about patterns, trends and correlations, but does not cover the permanent incorporation of entire works into a model from which they can be retrieved again<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+The UK and German courts diverge on memorisation, so the outcome depends on the jurisdiction and the model<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The Munich court refused the TDM defence to Suno partly because the works were not obtained lawfully, given Suno's circumvention of YouTube's technical protection measure by stream-ripping<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The Munich court also held that reproductions within the model do not serve data analysis, so the exception does not reach them<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The Munich court held that responsibility for outputs lies with the operators of the model, not the users who enter the prompts, because the operators control the model and its content<sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Settled law is little: no court has yet settled whether training itself infringes, and each ruling above is final only in part, under appeal, or limited to its facts.
+This section is not legal advice; take counsel on specific datasets.</p>
+<h2>Who owns or can protect AI-generated output</h2>
+<p>Copyright protects human creations, and both the EU and the US treat human authorship as the test for who can own a work<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The EU has no specific rule on AI outputs, so each output is judged case by case against the human creative input it reflects<sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The US Copyright Office's January 2025 report says works entirely generated by AI are not copyrightable, and that prompts alone do not make the user an author<sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+A human who selects, arranges or modifies AI-generated material can protect those human contributions, but not the AI-generated parts<sup id="fnref2:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The European Parliament research service briefing of October 2026 reports an emerging consensus that purely AI-generated content with minimal human creativity does not qualify for copyright protection<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Outputs may still reproduce or reflect protected works used as inputs, even when they are not themselves protected<sup id="fnref4:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.</p>
+<ul>
+<li>Promise customers only what you can deliver: a bare prompt-generated output may be unprotected and free for others to copy, while a human-edited output may be protected<sup id="fnref3:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</li>
+<li>Set ownership and licence terms in your terms of service: where output is unprotected, a contract is the only way to say who may use it, so state which parts the customer may use and say plainly that you cannot promise more than the law gives you.</li>
+<li>Treat output as a possible infringement risk, because it may reproduce or reflect protected works used as inputs<sup id="fnref5:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.</li>
+<li>In the EU the position is case by case, so do not make absolute promises about ownership of output<sup id="fnref6:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.</li>
+</ul>
+<h2>Liability when an AI system causes harm</h2>
+<p>The AI Act sets no rule on compensation for damage, so a person harmed by an AI system must look to other law<sup id="fnref:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+In the EU that chiefly means the revised Product Liability Directive (EU) 2024/2853, which entered into force on 8 December 2024 and applies to products placed on the market or put into service after 9 December 2026<sup id="fnref2:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Products placed on the market or put into service earlier stay under Council Directive 85/374/EEC<sup id="fnref3:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.</p>
+<p>The directive imposes no-fault liability: a victim does not have to prove that the manufacturer was at fault, only the defect, the damage and the causal link between them<sup id="fnref:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Software, including AI systems, counts as a product<sup id="fnref2:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The manufacturer is liable for defects that appear after an update, or through continuous learning, where the system remains under its control<sup id="fnref3:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Compensable damage covers death or personal injury, damage to property, and destruction or corruption of data not used for professional purposes<sup id="fnref4:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Victims have three years to bring a claim, and businesses remain liable for 10 years after the product was placed on the market, extended to 25 years for latent personal injury<sup id="fnref5:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.</p>
+<p>The AI Liability Directive, proposed on 28 September 2022 to ease proof of fault for AI-related claims, was withdrawn and never became law<sup id="fnref4:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+The withdrawal was published in the Official Journal on 6 October 2025, so a builder should not treat it as pending<sup id="fnref5:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.</p>
+<p>In the United States, chatbot liability is disputed and case-based, with no federal statute settling it.
+Claims are pleaded in negligence and product liability, and a licensing statute can supply the standard of care, meaning the level of care the defendant must meet<sup id="fnref:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+A design defect is a claim that the product's design was faulty, so that it is dangerous as built, rather than that one of its outputs was wrong.
+One federal district court held in May 2025 that a chatbot app can be a product for design-defect purposes, a single ruling and not settled law<sup id="fnref2:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Section 230 is a US rule that shields online hosts from being treated as the publisher of content posted by others, and whether it protects generated output is unsettled<sup id="fnref3:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Liability attaches to companies and people, including the developer, a deployer who configured a custom persona, and a professional who relied on the output<sup id="fnref4:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.</p>
+<p>For a builder, the practical step is to keep the records a claimant or court would ask for, because records show what the system was and how it behaved, which decides whether a defect or a fault can be proved<sup id="fnref6:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+The AI Act requires providers of high-risk systems to keep technical documentation and logs, and the source reads these records as evidence a court can use once a claim is brought<sup id="fnref7:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.</p>
+<h2>The United States approach compared with a horizontal statute</h2>
+<p>The United States has no federal horizontal AI statute, meaning a single law covering AI across all sectors.
+Executive Order 14179 of January 23, 2025 revoked Executive Order 14110 and set a policy of sustaining and enhancing America's global AI dominance<sup id="fnref:18"><a class="footnote-ref" href="#fn:18">18</a></sup>.
+Executive Order 14365 of December 11, 2025 targets state AI laws as obstacles and calls for a national policy framework that would preempt conflicting state laws<sup id="fnref:19"><a class="footnote-ref" href="#fn:19">19</a></sup>.
+An executive order is not a statute: it directs federal agencies and does not by itself change the law that private parties and states must follow.</p>
+<p>The Federal Trade Commission (FTC) enforces Section 5 of the FTC Act, which prohibits unfair or deceptive acts or practices<sup id="fnref:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.
+In Operation AI Comply, begun in September 2024, the FTC brought cases against companies making false AI claims, and it stated that there is no AI exemption from the laws on the books<sup id="fnref:21"><a class="footnote-ref" href="#fn:21">21</a></sup>.
+The FTC's proposed policy statement of 1 July 2026 says that steering AI outputs toward undisclosed ideological objectives may deceive consumers under Section 5<sup id="fnref2:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.
+It is only proposed, and public comment was open until 31 July 2026<sup id="fnref:22"><a class="footnote-ref" href="#fn:22">22</a></sup>.
+The proposed statement says that a state law requiring such alterations is impliedly preempted to the extent it conflicts with a federal regulatory scheme<sup id="fnref2:22"><a class="footnote-ref" href="#fn:22">22</a></sup>.
+This preemption claim is disputed and has not been tested in court.</p>
+<p>Colorado's Artificial Intelligence Act is not in the form first enacted as SB 24-205, which the FTC's proposed statement says was repealed and reenacted, as amended, by Senate Bill 26-189, enacted May 14, 2026<sup id="fnref3:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.
+The sources do not give the current text or effective date of Senate Bill 26-189, so the reader should look up both before relying on any Colorado duty.
+The FTC's statement also says that the revised version provides that AI companies can be held liable for discriminatory outcomes caused by their customers' use of their products<sup id="fnref4:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.</p>
+<p>A builder serving both markets should map each product's claims to the federal rules that apply and check the state laws where it has users.
+It should keep accuracy claims substantiated, and check the status of each state law and proposal before launch.</p>
+<h2>Documentation that shows responsible use: model cards, datasheets, risk assessments and the NIST framework</h2>
+<p>Most duties in the earlier sections ask a builder to show what was done, and a regulator, court or customer can check that only against written records.
+Documentation is therefore the common thread of responsible use.
+The tools below are voluntary: none is a law, and none is a complete compliance method on its own.</p>
+<p>A model card is a short record of one to two pages that accompanies a trained model<sup id="fnref:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+The authors propose model cards because no standard procedure exists for reporting the performance characteristics of trained models<sup id="fnref2:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+They propose sections on intended use, including out-of-scope uses, evaluation across groups and their intersections, and caveats and recommendations<sup id="fnref3:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+They also say a model card is only as reliable as its creator, so it is one transparency tool among many<sup id="fnref:24"><a class="footnote-ref" href="#fn:24">24</a></sup>.</p>
+<p>A datasheet is a question-based template for a dataset, modelled on the datasheets that accompany electronic components<sup id="fnref:25"><a class="footnote-ref" href="#fn:25">25</a></sup>.
+Its questions follow the dataset life cycle: motivation, composition, collection process, preprocessing, uses, distribution and maintenance<sup id="fnref2:25"><a class="footnote-ref" href="#fn:25">25</a></sup>.
+The authors say the questions are not intended to be prescriptive, and that questions that do not apply should be skipped<sup id="fnref3:25"><a class="footnote-ref" href="#fn:25">25</a></sup>.</p>
+<p>The NIST AI Risk Management Framework is intended for voluntary use, to help organisations build trustworthiness into the design, development, use and evaluation of AI systems<sup id="fnref:26"><a class="footnote-ref" href="#fn:26">26</a></sup>.
+Its Generative AI Profile (NIST AI 600-1) defines risks that are novel to or exacerbated by generative AI, including data privacy, information integrity and intellectual property<sup id="fnref2:26"><a class="footnote-ref" href="#fn:26">26</a></sup>.
+Its suggested actions include documenting model details such as proposed use, assumptions and limitations, data provenance and evaluation data<sup id="fnref3:26"><a class="footnote-ref" href="#fn:26">26</a></sup>.
+The copy supplied for this tutorial is the initial public draft of April 2024, which was withdrawn on 26 July 2024 and superseded by the final NIST AI 600-1, published in July 2024<sup id="fnref4:26"><a class="footnote-ref" href="#fn:26">26</a></sup>.
+The final text should be checked before it is relied on.</p>
+<p>A risk assessment is a documented estimate of how likely each harm is and how large its impact would be.
+The NIST measure step asks an organisation to document estimates of likelihood, magnitude of impact and risk for GAI systems in a central repository<sup id="fnref5:26"><a class="footnote-ref" href="#fn:26">26</a></sup>.
+Under the AI Act, a risk management process is a provider's duty for high-risk systems, and that duty is not yet applicable.</p>
+<p>The AI Act does not name model cards, datasheets or the NIST profile as its required form of documentation.
+Under the GDPR, a datasheet's questions on personal data overlap with what a controller documents, but a datasheet does not by itself replace a data protection impact assessment.
+The model card sections, datasheet questions and NIST actions are the authors' proposals or suggestions, not legal requirements.</p>
+<h2>Side by side: comparing the approaches</h2>
+<p>The table compares the regimes on the same attributes, with the status as of 24 December 2026.
+Voluntary tools carry no legal status, so their status cell is left as a dash.</p>
+<table>
+<thead>
+<tr>
+<th>Regime</th>
+<th>Binding or voluntary; addressed to</th>
+<th>Builder action</th>
+<th>Status at 24 December 2026</th>
+<th>Open question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EU AI Act</td>
+<td>Binding; providers and deployers</td>
+<td>Classify; disclose; document</td>
+<td>IN FORCE: bans and transparency; NOT YET APPLICABLE: high-risk duties</td>
+<td>National enforcement<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup><sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>GDPR</td>
+<td>Binding; controllers and processors</td>
+<td>Establish a legal basis</td>
+<td>IN FORCE: personal-data obligations</td>
+<td>Model anonymity<sup id="fnref18:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+<tr>
+<td>EU copyright</td>
+<td>Binding; users of works</td>
+<td>Assess training data</td>
+<td>DISPUTED: whether training falls within the text and data mining exception</td>
+<td>Memorisation as reproduction<sup id="fnref5:12"><a class="footnote-ref" href="#fn:12">12</a></sup></td>
+</tr>
+<tr>
+<td>US copyright and fair use</td>
+<td>Binding; users of works</td>
+<td>Assess training-data use</td>
+<td>IN FORCE: four-factor fair-use test; DISPUTED: training applications</td>
+<td>Training as fair use<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+<tr>
+<td>EU product liability</td>
+<td>Binding directive; manufacturers</td>
+<td>Document updates and evidence</td>
+<td>IN FORCE for products placed on the market after 9 December 2026</td>
+<td>Defectiveness<sup id="fnref9:15"><a class="footnote-ref" href="#fn:15">15</a></sup></td>
+</tr>
+<tr>
+<td>US tort and FTC law</td>
+<td>Binding; businesses</td>
+<td>Avoid deceptive claims</td>
+<td>IN FORCE: general law; DISPUTED/PROPOSED: FTC policy statement</td>
+<td>State-law preemption<sup id="fnref6:20"><a class="footnote-ref" href="#fn:20">20</a></sup></td>
+</tr>
+<tr>
+<td>US federal and state AI rules</td>
+<td>Executive orders and state statutes</td>
+<td>Check state duties</td>
+<td>IN FORCE: executive order; DISPUTED/PROPOSED: uniform federal legislation</td>
+<td>Federal challenges to state laws<sup id="fnref2:19"><a class="footnote-ref" href="#fn:19">19</a></sup></td>
+</tr>
+<tr>
+<td>NIST, model cards, datasheets</td>
+<td>Voluntary; builders</td>
+<td>Document models and data</td>
+<td>—</td>
+<td>Evidential weight<sup id="fnref6:26"><a class="footnote-ref" href="#fn:26">26</a></sup><sup id="fnref4:23"><a class="footnote-ref" href="#fn:23">23</a></sup><sup id="fnref4:25"><a class="footnote-ref" href="#fn:25">25</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>The AI Act sets preventive duties, while product liability addresses compensation after harm<sup id="fnref8:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.</p>
+<h2>Summary and questions to check your understanding</h2>
+<p>The AI Act sorts systems into prohibited, high-risk, transparency-duty and minimal-risk classes, and general-purpose models have their own duties<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The high-risk obligations do not apply yet; they have been pushed back to 2 December 2027 and 2 August 2028<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The European Data Protection Board's Opinion 28/2024 sets a three-step legitimate interest test: identifying the interest, analysing necessity, and balancing<sup id="fnref14:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<ul>
+<li>IN FORCE: the AI Act prohibitions and AI literacy duties<sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</li>
+<li>IN FORCE: the Federal Trade Commission's enforcement against deceptive AI claims, where there is no AI exemption from the laws on the books<sup id="fnref:27"><a class="footnote-ref" href="#fn:27">27</a></sup>.</li>
+<li>NOT YET APPLICABLE: the high-risk obligations, moved to 2 December 2027 and 2 August 2028<sup id="fnref11:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</li>
+<li>DISPUTED/PROPOSED: the Federal Trade Commission's July 2026 proposed policy statement on suppressing accuracy<sup id="fnref5:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.</li>
+<li>DISPUTED: GEMA v. OpenAI, a judgment that is not final<sup id="fnref4:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</li>
+</ul>
+<p>Question 1: Classify a CV-screening assistant and say who is provider and deployer.
+Question 2: Say which AI Act duties apply to a chatbot today.
+Question 3: Say what legal basis and impact assessment a retrieval assistant over customer emails needs.
+Question 4: Say why GEMA v. OpenAI and Bartz v. Anthropic point in different directions.
+Question 5: Say what changed with the withdrawn AI Liability Directive and the revised Product Liability Directive.
+Question 6: Name three documents you would keep to show responsible use.</p>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Moring AI (n.d.). <a href="https://www.moring.ai/learn/eu-ai-act-risk-categories"><em>EU AI Act Risk Categories and High-Risk Systems (Annex III)</em></a>. moring.ai (commercial).&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>admin (2026). <a href="https://kshuttle.io/en/eu-ai-act-timeline-digital-omnibus"><em>EU AI Act: the new timeline after the Digital Omnibus</em></a>. kshuttle.io (commercial).&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>eur-lex.europa.eu (n.d.). <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng/pdf"><em>Regulation (EU) 2024/1689 of the European Parliament and of the Council of 13 June 2024 laying down harmonised rules on artificial intelligence and amending Regulations (EC) No 300/2008, (EU) No 167/2013, (EU) No 168/2013, (EU) 2018/858, (EU) 2018/1139 and (EU) 2019/2144 and Directives 2014/90/EU, (EU) 2016/797 and (EU) 2020/1828 (Artificial Intelligence Act)Text with EEA relevance.</em></a>. eur-lex.europa.eu (official). Cited at pages 60, 61, 62, 66, 67, 69.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>eur-lex.europa.eu (n.d.). <a href="https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng/pdf"><em>Regulation (EU) 2026/1744 of the European Parliament and of the Council of 8 July 2026 amending Regulations (EU) 2024/1689, (EU) 2018/1139 and (EU) 2023/1230 as regards the simplification of the implementation of harmonised rules on artificial intelligence (Digital Omnibus on AI) (Text with EEA relevance)</em></a>. eur-lex.europa.eu (official).&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>ai-act-service-desk.ec.europa.eu (n.d.). <a href="https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-26"><em>AI Act Service Desk - Article 26: Obligations of deployers of high-risk AI systems</em></a>. ai-act-service-desk.ec.europa.eu (official).&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>mandoslegal.com (n.d.). <a href="https://mandoslegal.com/en/publications/ai-act-gdpr/ai-act-deployer-obligations-llm"><em>AI Act Deployer Obligations for Third-Party AI and LLMs</em></a>. mandoslegal.com (commercial).&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>digital-strategy.ec.europa.eu (n.d.). <a href="https://digital-strategy.ec.europa.eu/en/faqs/guidelines-obligations-general-purpose-ai-providers#tumblr"><em>Guidelines on obligations for General-Purpose AI providers</em></a>. digital-strategy.ec.europa.eu (official).&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>EU AI Act: GPAI Code of Practice (n.d.). <a href="https://code-of-practice.ai/contact"><em>EU AI Act: General-Purpose AI Code of Practice</em></a>. code-of-practice.ai (reference).&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>edpb.europa.eu (n.d.). <a href="https://www.edpb.europa.eu/system/files/2024-12/edpb_opinion_202428_ai-models_en.pdf"><em>Opinion 28/2024 on certain data protection aspects related to the processing of personal data in the context of AI</em></a>. edpb.europa.eu (official). Cited at pages 1, 2, 3, 10, 14, 18, 20, 21, 27, 30, 31, 32, 34.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Roberts, P. (2025). <a href="https://www.ipwatchdog.com/2025/10/09/training-data-trial-ai-first-fair-use-test"><em>Training Data on Trial: AI’s First Fair Use Test</em></a>. ipwatchdog.com (press).&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>worldtrademarkreview.com (n.d.). <a href="https://www.worldtrademarkreview.com/review/the-trademark-litigation-review/2027/article/getty-images-v-stability-ai-in-the-uk-contrasting-gema-v-openai-and-gema-v-suno-ai-in-the-eu"><em>Specialist chapter: Contrasting Getty Images v Stability AI in the UK with GEMA v OpenAI and GEMA v Suno AI in the EU</em></a>. worldtrademarkreview.com (press).&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>medienrechtler.com (n.d.). <a href="https://www.medienrechtler.com/en/news/lg-munich-gema-openai-song-lyrics-language-model-november-2025"><em>LG Munich I, judgment of 11 November 2025: GEMA wins against OpenAI – song lyrics in the language model</em></a>. medienrechtler.com (commercial).&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>europarl.europa.eu (n.d.). <a href="https://www.europarl.europa.eu/RegData/etudes/BRIE/2026/796995/EPRS_BRI%282026%29796995_EN.pdf"><em>Copyright and artificial intelligence-generated outputs</em></a>. europarl.europa.eu (official).&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>skadden.com (2025). <a href="https://www.skadden.com/insights/publications/2025/02/copyright-office-publishes-report"><em>Copyright Office Publishes Report on Copyrightability of AI-Generated Materials | Insights | Skadden, Arps, Slate, Meagher &amp; Flom LLP</em></a>. skadden.com (commercial).&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+<li id="fn:15">
+<p>AI Act Guide Editorial Team (2026). <a href="https://aiactguide.net/compare/product-liability"><em>AI Liability Directive Withdrawn: PLD (EU) 2024/2853 and AI Act</em></a>. aiactguide.net (guide).&#160;<a class="footnote-backref" href="#fnref:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:15" title="Jump back to footnote 15 in the text">&#8617;</a></p>
+</li>
+<li id="fn:16">
+<p>eur-lex.europa.eu (n.d.). <a href="https://eur-lex.europa.eu/EN/legal-content/summary/defective-products-liability.html?fromSummary=09"><em>Defective products</em></a>. eur-lex.europa.eu (official).&#160;<a class="footnote-backref" href="#fnref:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:16" title="Jump back to footnote 16 in the text">&#8617;</a></p>
+</li>
+<li id="fn:17">
+<p>schenkadmin (2026). <a href="https://schenklawfirm.com/blog/ai-chatbot-legal-liability"><em>AI Chatbot Legal Liability: Who Pays for Bad Medical Advice?</em></a>. schenklawfirm.com (commercial).&#160;<a class="footnote-backref" href="#fnref:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:17" title="Jump back to footnote 17 in the text">&#8617;</a></p>
+</li>
+<li id="fn:18">
+<p>Executive Office of the President (2025). <a href="https://thefederalregister.org/documents/2025-02172/removing-barriers-to-american-leadership-in-artificial-intelligence"><em>Removing Barriers to American Leadership in Artificial Intelligence</em></a>. thefederalregister.org (reference).&#160;<a class="footnote-backref" href="#fnref:18" title="Jump back to footnote 18 in the text">&#8617;</a></p>
+</li>
+<li id="fn:19">
+<p>The White House (2025). <a href="https://www.whitehouse.gov/presidential-actions/2025/12/eliminating-state-law-obstruction-of-national-artificial-intelligence-policy#:~:text=Sec,national%20policy%20framework%20for%20AI"><em>Ensuring a National Policy Framework for Artificial Intelligence</em></a>. whitehouse.gov (official).&#160;<a class="footnote-backref" href="#fnref:19" title="Jump back to footnote 19 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:19" title="Jump back to footnote 19 in the text">&#8617;</a></p>
+</li>
+<li id="fn:20">
+<p>ftc.gov (n.d.). <a href="https://www.ftc.gov/system/files/ftc_gov/pdf/ai-policy-statement_0.pdf"><em>ai-policy-statement_0.pdf</em></a>. ftc.gov (official). Cited at pages 1, 7, 8.&#160;<a class="footnote-backref" href="#fnref:20" title="Jump back to footnote 20 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:20" title="Jump back to footnote 20 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:20" title="Jump back to footnote 20 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:20" title="Jump back to footnote 20 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:20" title="Jump back to footnote 20 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:20" title="Jump back to footnote 20 in the text">&#8617;</a></p>
+</li>
+<li id="fn:21">
+<p>sites.law.berkeley.edu (2024). <a href="https://sites.law.berkeley.edu/thenetwork/2024/11/20/ftc-launches-operation-ai-comply-when-do-ai-claims-cross-into-deception"><em>FTC Launches Operation AI Comply: When Do AI Claims Cross into Deception?</em></a>. sites.law.berkeley.edu (institutional).&#160;<a class="footnote-backref" href="#fnref:21" title="Jump back to footnote 21 in the text">&#8617;</a></p>
+</li>
+<li id="fn:22">
+<p>ftc.gov (n.d.). <a href="https://www.ftc.gov/news-events/news/press-releases/2026/07/ftc-seeks-public-comment-policy-statement-addressing-ai-accuracy"><em>FTC Seeks Public Comment on Policy Statement Addressing AI Accuracy</em></a>. ftc.gov (official).&#160;<a class="footnote-backref" href="#fnref:22" title="Jump back to footnote 22 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:22" title="Jump back to footnote 22 in the text">&#8617;</a></p>
+</li>
+<li id="fn:23">
+<p>Mitchell, M., Wu, S., Zaldivar, A., et al. (2019). <em>Model Cards for Model Reporting</em>. FAT* '19: Conference on Fairness, Accountability, and Transparency. Cited at pages 1, 3.&#160;<a class="footnote-backref" href="#fnref:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:23" title="Jump back to footnote 23 in the text">&#8617;</a></p>
+</li>
+<li id="fn:24">
+<p>Mitchell, M., Wu, S., Zaldivar, A., Barnes, P., Vasserman, L., Hutchinson, B., Spitzer, E., Raji, I. D., Gebru, T. (2018). <em>Model Cards for Model Reporting</em>. arXiv preprint 1810.03993. Cited at page 9.&#160;<a class="footnote-backref" href="#fnref:24" title="Jump back to footnote 24 in the text">&#8617;</a></p>
+</li>
+<li id="fn:25">
+<p>Gebru, T., Morgenstern, J., Vecchione, B., Vaughan, J. W., Wallach, H., Daumé, H., Crawford, K. (2018). <em>Datasheets for Datasets</em>. arXiv preprint 1803.09010. Cited at pages 1, 3, 4.&#160;<a class="footnote-backref" href="#fnref:25" title="Jump back to footnote 25 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:25" title="Jump back to footnote 25 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:25" title="Jump back to footnote 25 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:25" title="Jump back to footnote 25 in the text">&#8617;</a></p>
+</li>
+<li id="fn:26">
+<p>Standards, N. I. o., (U.S.), T. (2024). <em>Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile</em>. University of North Texas Digital Library (University of North Texas). Cited at pages 1, 6, 32, 50.&#160;<a class="footnote-backref" href="#fnref:26" title="Jump back to footnote 26 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:26" title="Jump back to footnote 26 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:26" title="Jump back to footnote 26 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:26" title="Jump back to footnote 26 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:26" title="Jump back to footnote 26 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:26" title="Jump back to footnote 26 in the text">&#8617;</a></p>
+</li>
+<li id="fn:27">
+<p>ftc.gov (n.d.). <a href="https://www.ftc.gov/news-events/news/press-releases/2024/09/ftc-announces-crackdown-deceptive-ai-claims-schemes"><em>FTC Announces Crackdown on Deceptive AI Claims and Schemes</em></a>. ftc.gov (official).&#160;<a class="footnote-backref" href="#fnref:27" title="Jump back to footnote 27 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>

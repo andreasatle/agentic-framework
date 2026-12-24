@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/ai-regulation-2.html",
+  "title": "Regulation and Responsible Use of AI for Builders of Language-Model Applications: A Tutorial on the European Union AI Act, Data Protection, Copyright, Liability and the United States Approach",
+  "date": "2026-12-24",
+  "summary": "For an AI practitioner who builds and runs language-model applications, but has never had to work out which laws apply to one or what they require: the map: which rules touch a language-model application, and how to read their status; the AI Act's risk classes and where a language-model application falls; providers versus deployers: who owes what, and what a builder does in practice; general-purpose AI models, systemic-risk models and the Code of Practice; transparency duties: chatbots, labelled content and deepfakes; when each part applies: the AI Act timeline and the Digital Omnibus; personal data under the GDPR: prompts, logs, retrieval and training; copyright and training data: EU exceptions, US fair use and where the cases stand; who owns or can protect AI-generated output; liability when an AI system causes harm; the United States approach compared with a horizontal statute; documentation that shows responsible use: model cards, datasheets, risk assessments and the NIST framework; side by side: comparing the approaches; from 27 sources, every cited statement checked (87% of a sampled audit fully supported).",
+  "chapter": 69
+ },
+ {
   "href": "/static/agentswarm/ai-in-production.html",
   "title": "Running Language-Model Applications in Production: A Tutorial on Large Language Model Operations",
   "date": "2026-12-21",
