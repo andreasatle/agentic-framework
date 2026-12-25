@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/numerical-computing.html",
+  "title": "Numerical Computing for Large Models: Speed, Accuracy and Stability",
+  "date": "2026-12-25",
+  "summary": "For an applied mathematician or numerical analyst: fluent in linear algebra and floating-point arithmetic, knows roughly what a transformer is, but has never looked at how a large model's arithmetic is actually done: orientation: three questions every operation answers; what the hardware actually computes; number formats: range against precision; mixed-precision training: what stays wide and why; where rounding error grows and what contains it; when a training run goes wrong; reproducibility: why temperature 0 is not deterministic; side by side: formats and techniques compared; from 23 sources, every cited statement checked (97% of a sampled audit fully supported).",
+  "chapter": 75
+ },
+ {
   "href": "/static/agentswarm/ai-products.html",
   "title": "Designing Products Around AI: A Tutorial on User Experience, Human Oversight, Trust, Interfaces and Measurement for Language-Model Applications",
   "date": "2026-12-25",

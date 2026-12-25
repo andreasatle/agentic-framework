@@ -1,0 +1,472 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Numerical Computing for Large Models: Speed, Accuracy and Stability</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Numerical Computing for Large Models: Speed, Accuracy and Stability</h1>
+<p class="note">Written by AgentSwarm on 25 December 2026 for an applied mathematician or numerical analyst: fluent in linear algebra and floating-point arithmetic, knows roughly what a transformer is, but has never looked at how a large model's arithmetic is actually done, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 97% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>Orientation: three questions every operation answers</h2>
+<p>Every operation in a model has an arithmetic cost, counted in floating-point operations (flops), and a memory cost, counted in bytes moved.
+Data movement is the key bottleneck when training transformers<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This document asks, for each operation, how much arithmetic it needs, how much data it moves and how its rounding error behaves, since the number format touches all three.
+Speed is limited by arithmetic bandwidth, memory bandwidth or latency, and reduced precision addresses two of these limiters<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The path runs through the hardware, the number formats, the mixed-precision training recipe, the growth of rounding error, the failures of a training run, and the reproducibility of inference.
+Notation: \(u\) is the unit roundoff, the largest relative error from rounding to a format; with \(p\) significand bits (mantissa plus implicit bit) and round-to-nearest, \(u=2^{-p}\).
+A format has \(e\) exponent bits, which set its range, and \(m\) mantissa bits, which set its relative precision.
+The arithmetic intensity is the ratio of flops to bytes moved, and it decides whether an operation is limited by arithmetic or by memory.
+Quantization for memory saving, LoRA and QLoRA, and multi-user serving are out of scope.</p>
+<h2>What the hardware actually computes</h2>
+<p>Nearly all the arithmetic in a transformer is matrix multiplication, in the linear projections, the feed-forward layers, and the attention scores and values, while the other operators are cheap in flops but expensive in memory traffic<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In one BERT encoder layer, tensor contractions account for over 99% of the arithmetic operations but only 61% of the runtime, while statistical normalizations and element-wise operators take 0.17% and 0.03% of the flop yet 25.5% and 13.5% of the runtime<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The authors conclude that for many operators runtime is set by data movement rather than computation, so data movement is the target for optimization<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The heart of Google's Tensor Processing Unit (TPU) is a matrix unit of 65,536 cells, each performing an 8-bit multiply-and-add, whose 16-bit products are collected in 32-bit accumulators<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Inputs flow in systolically: data arrives from one side, weights load from the top, and values are combined at regular intervals, which reduces reads and writes of the on-chip buffer and saves energy<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The chip's peak throughput is 92 TeraOps per second (TOPS)<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The TPU's matrix unit is designed to run at half speed with mixed 8-bit and 16-bit operands, and at quarter speed when both operands are 16-bit<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+GPUs provide the analogous unit as tensor cores, and the data-movement study ran its tensor contractions on them with single-precision accumulation<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Arithmetic intensity \(I\) is the number of arithmetic operations per byte of memory access, and an operation is compute-bound when arithmetic sets its time and memory-bound when memory accesses do<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The roofline model bounds the attainable performance of an application by \(P = \min(P_{\text{peak}}, B \times I)\), where \(P_{\text{peak}}\) is the peak compute rate in operations per second, \(B\) is the memory bandwidth in bytes per second, and \(I\) is the operational intensity in operations per byte<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The flat ceiling is \(P_{\text{peak}}\), and the slanted line is \(B \times I\), since (FLOPS/sec)/(FLOPS/Byte) = Bytes/sec<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+For the TPU the ridge point, where the slanted line meets the flat ceiling, lies at about 1350 operations per byte of weight memory fetched, so a layer with operational intensity below that is memory-bound on the TPU<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+On an A100 GPU, high-bandwidth memory (HBM) offers 1.5 to 2.0 TB/s, while on-chip SRAM is an order of magnitude faster but many orders of magnitude smaller<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Softmax and normalization are memory-bound, so an unfused implementation reads and writes the whole tensor several times<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The safe softmax subtracts the maximum for stability and takes three passes over the input, so it makes four memory accesses per element<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The online algorithm calculates both the maximum value \(m\) and the normalization term \(d\) in a single pass over the input vector, at the negligible additional cost of two operations per vector element, reducing memory accesses from 4 to 3 per element<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On a Tesla V100 with 32-bit floats this gave up to 1.3x speedup for large inputs, a measured result on one GPU<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>FlashAttention computes exact attention by tiling: it loads blocks of keys and values into on-chip SRAM, computes partial softmax results block by block, and rescales them with the statistics \(m\) and \(\ell\), so the \(N \times N\) attention matrix is never written to HBM<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The authors prove that the algorithm returns exactly \(\mathrm{softmax}(QK^\top)V\) with \(O(N^2 d)\) flops and \(O(N)\) additional memory<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Standard attention needs \(\Theta(Nd + N^2)\) HBM accesses, whereas FlashAttention needs \(\Theta(N^2 d^2 M^{-1})\), where \(d\) is the head dimension and \(M\) the SRAM size; this is an analytical IO bound, not a measured result<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Measured on an A100 for GPT-2 medium, forward and backward runtime fell from 66.6 ms for standard attention to 4.4 ms for FlashAttention, although its FLOP count is higher because of recomputation<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The IO bounds say nothing about accuracy, and the reported speedups are measurements on specific hardware and sequence lengths.</p>
+<h2>Number formats: range against precision</h2>
+<p>A binary floating-point number has three fields: a sign bit, an exponent field and a mantissa field, where the mantissa is the trailing significand that excludes the implied leading 1 of a normal number<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Exponent bits set the range of magnitudes a format reaches, while mantissa bits set the relative precision of each value.
+Counting the implicit bit in precision \(p\), so \(p = m + 1\) for \(m\) stored mantissa bits, the unit roundoff under round-to-nearest is \(u = 2^{-p}\), giving \(u = 2^{-8}\) for bf16 and \(u = 2^{-11}\) for fp16.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Sign/exp/mantissa</th>
+<th>Max normal</th>
+<th>Min normal</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>fp32</td>
+<td>1/8/23</td>
+<td>3.40e38</td>
+<td>1.17e-38</td>
+<td>IEEE single<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>fp16</td>
+<td>1/5/10</td>
+<td>6.55e4</td>
+<td>6.10e-5</td>
+<td>IEEE half<sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>bf16</td>
+<td>1/8/7</td>
+<td>3.38e38</td>
+<td>1.17e-38</td>
+<td>fp32 range, coarse precision<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>fp8 E4M3</td>
+<td>1/4/3</td>
+<td>448</td>
+<td>2^-6</td>
+<td>no infinities, one NaN pattern<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>fp8 E5M2</td>
+<td>1/5/2</td>
+<td>57,344</td>
+<td>2^-14</td>
+<td>IEEE conventions<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>fp4 E2M1 (MXFP4 element)</td>
+<td>not stated in source</td>
+<td>not stated in source</td>
+<td>not stated in source</td>
+<td>4-bit elements; block of 32 with shared 8-bit E8M0 scale<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>The sources give no unit roundoff for the fp8 formats, so none is stated here.
+The MX paper's concrete formats are MXFP8, MXFP6, MXFP4 and MXINT8, each with a block size of 32 and an 8-bit E8M0 shared scale, and MXFP4 uses the FP4 element format E2M1, meaning 4 bits per element<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The MX paper gives no range or precision figures for E2M1, so its range and precision are not stated here.
+Bf16 keeps the exponent range of fp32, while the source reports that fp16 requires hyper-parameter tuning<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+E4M3 extends its range by dropping infinities and keeping one NaN bit pattern, which adds seven magnitudes from 256 to 448<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+E5M2 follows IEEE 754 conventions for exponent and special values, so it converts straightforwardly to and from fp16<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The recommended use is E4M3 for weight and activation tensors and E5M2 for gradient tensors<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Microscaling formats attach one shared scale to a block of narrow elements, with 32 elements per block and an 8-bit E8M0 scale in the concrete MX formats<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The MX paper says tensor-level scaling is insufficient for sub-8-bit formats because of their limited dynamic range, which motivates fine-grained block scales<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The MX paper reports that MXFP6 training of GPT-like models from 20M to 1.5B parameters matched FP32 loss, and that MXFP4 weights with MXFP6 activations and gradients incurred only a minor loss penalty<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+These sub-8-bit results cover only the models and settings reported.
+The older fixed-point approach fixes the range with integer bits and spends the rest on fractional bits, so an \(\langle IL, FL\rangle\) format has resolution \(2^{-FL}\) across its whole range<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Worked example: 1e-8 is below fp16's smallest subnormal of 5.96e-8, so it cannot be represented in fp16, while it is a normal value in fp32 and bf16<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The value 70,000 exceeds fp16's maximum of 6.55e4, while it is representable in fp32 and bf16<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Simple arithmetic on the maxima gives 70,000 &gt; 448 and 70,000 &gt; 57,344, so 70,000 exceeds the maximum normal values of both E4M3 and E5M2.
+E5M2's maximum normal value of 57,344 is far above E4M3's 448<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Shown by experiment: FP8 training matched 16-bit baselines within run-to-run variation on the image, translation and language models tested, up to 175B parameters, with MobileNet v2 the exception<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Shown by experiment: bf16 training matched fp32 accuracy on the image, speech, language, generative and recommendation workloads tested<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Shown by experiment: fp16 training of the SSD detector diverged without loss scaling and matched FP32 with a scale of 8<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<h2>Mixed-precision training: what stays wide and why</h2>
+<p>Mixed-precision training keeps most tensors and arithmetic in a 16-bit format and holds a few quantities at higher precision, each part answering a specific failure of doing everything in 16 bits<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The first part is the fp32 master copy of the weights<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Take an update \(\Delta w = \eta g\), where \(\eta\) is the learning rate and \(g\) the gradient, applied to a 16-bit weight \(w\) whose spacing between representable neighbours is \(\mathrm{ulp}(w)\).
+If the update is smaller than half that spacing, nearest rounding returns the original weight, so the update is cancelled<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Cancelled updates degrade convergence and model accuracy, because nearest rounding for weight updates ignores small updates<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The optimizer therefore accumulates updates in fp32, and a rounded 16-bit copy is used for the forward and backward passes<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A second cause is a weight at least 2048 times larger than its update, which shifts the update out of fp16's 10-bit mantissa; computing the update in fp32 avoids this too<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+On a Mandarin speech model, updating fp16 weights gave 80% relative accuracy loss, while the fp32 master copy matched fp32 training<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The second part is which operations stay wide.
+Large reductions, such as sums in batch-normalization statistics and softmax layers, should be carried out in fp32, while point-wise operations are memory-bandwidth limited and may use either format<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Matrix products run narrow, and their partial products accumulate into an fp32 value that is converted to fp16 before it is written to memory; without this wide accumulation some fp16 models did not match baseline accuracy<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>The third part is loss scaling, which addresses fp16's narrow range<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The fp16 exponent range is centred on \([-14, 15]\), while gradients tend to have negative exponents, so many small values become zero<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Multiplying the loss by a factor \(S\) before back-propagation scales every gradient by \(S\) through the chain rule, shifting it up the exponent range at no extra cost during back-propagation<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Gradients are divided by \(S\) before the update, and this unscaling happens before gradient clipping so that no other hyper-parameter changes<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+A static \(S\) can be chosen empirically, with factors from 8 to 32K tried, or from gradient statistics so that \(S\) times the largest gradient stays below 65,504<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Overflow yields infinities and NaNs that irreversibly damage the weights, so the update is skipped when overflow is detected<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Automatically adjusting \(S\) during training is listed by the source as future work<sup id="fnref16:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The bfloat16 study argues that bfloat16 needs no loss scaling because its exponent range equals that of fp32, so small gradients stay representable without tuning<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Across image, speech, language and recommendation models, bfloat16 training matched fp32 results with no hyper-parameter changes; for example, ResNet-50 reached 74.7% top-1 in fp32 and the bfloat16 emulation follows it almost exactly<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>The fourth part is stochastic rounding, which targets cancellation directly.
+With grid spacing \(\epsilon\) and \(\lfloor x \rfloor\) the largest grid multiple at or below \(x\), it returns \(\lfloor x \rfloor\) with probability \(1-\theta\) and \(\lfloor x \rfloor+\epsilon\) with probability \(\theta = (x-\lfloor x \rfloor)/\epsilon\)<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Its expectation is \(E[\mathrm{Round}(x)] = \lfloor x \rfloor(1-\theta) + (\lfloor x \rfloor+\epsilon)\theta = x\), so the rounding error has zero mean and an update of size \(|\Delta w|\) moves the weight by \(\epsilon\) with probability \(|\Delta w|/\epsilon\), which survives on average<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Under nearest rounding, by contrast, any update in the range \((-\epsilon/2, \epsilon/2)\) is always rounded to zero<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Gupta et al. trained networks on MNIST and CIFAR-10 with 16-bit fixed-point numbers and stochastic rounding, with nearly the same performance as 32-bit floating point<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Zamirai et al. apply stochastic rounding to the weight-update subtraction only, which keeps the rounded weight an unbiased estimate of the precise value<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Kahan summation is the second technique: it keeps a 16-bit auxiliary value that records each cancelled update and adds it back in later iterations, so small updates accumulate until they change the weight<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+With only 16-bit floating-point units, stochastic rounding for weight updates matched 32-bit validation accuracy to within 0.1% on five of seven applications, and Kahan summation closed the remaining gaps on all of them, at up to 2× weight memory<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Note that the pure 16-bit results were tested in a simulator, QPyTorch, rather than on hardware with only 16-bit units<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Using Float16 instead of bfloat16 in this pure 16-bit setting left a significant accuracy gap, which the authors attribute mostly to Float16's small dynamic range<sup id="fnref7:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The matching-accuracy results are experimental evidence on the listed tasks, while the unbiasedness and cancellation arguments are numerical-analysis results that do not depend on the task.</p>
+<h2>Where rounding error grows and what contains it</h2>
+<p>Rounding error and range problems appear at several points in a transformer: long sums, softmax, attention scores, normalization layers, residual accumulation, gradient clipping and the optimizer's small denominators.
+Each point gives the mechanism, the remedy and the level of evidence the sources support.
+A sum of \(n\) floats computed left to right has a standard error bound: with unit roundoff \(u\), each addition is rounded, and the computed sum \(\hat s\) satisfies \(|\hat s - s| \le (n-1)u\sum_i |x_i| + O(u^2)\), so the bound grows linearly with \(n\)<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup><sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Here \(s = \sum_i x_i\) is the exact sum and \(u\) is half the spacing of floats near 1; for nonnegative inputs the relative error is at most about \(nu\)<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup><sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Pairwise summation adds the numbers in a balanced tree, and its bound replaces the factor \(n-1\) by \(\lceil \log_2 n\rceil\), the depth of the tree<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup><sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Kahan's compensated summation carries a correction term that recovers the low-order bits lost at each addition, and under the standard model it satisfies \(|\hat s - s| \le (2u + O(nu^2))\sum_i |x_i|\), so the first-order dependence on \(n\) is removed<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup><sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The compensation does not guarantee a small relative error when the sum has heavy cancellation, because the bound is in terms of \(\sum_i |x_i|\) rather than \(|s|\)<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Accumulating in a wider format is the other containment: the FP16 running sum of 8,192 ones stalls at 2,048, while an FP32 accumulator reaches the exact total, which is why tensor cores add FP16 or BF16 products into an FP32 accumulator<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup><sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The bounds above are worst-case: Higham's analysis and the MIT notes both report that errors typically behave like a random walk, so the root-mean-square error of a naive sum grows roughly like \(\sqrt{n}\), a statistical estimate rather than a guarantee<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup><sup id="fnref6:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Higham's numerical experiments on summation methods show that no method is uniformly most accurate for every data set<sup id="fnref7:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Computing the softmax \(y_i = e^{x_i} / \sum_j e^{x_j}\) directly can overflow or underflow in the exponential, because the hardware range is limited<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The safe form subtracts the maximum \(m = \max_k x_k\) from every logit before exponentiating, and all major deep learning frameworks use this version<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The identity holds because for any constant \(c\), \(e^{x_i - c}/\sum_j e^{x_j - c} = e^{x_i}/\sum_j e^{x_j}\), since \(e^{-c}\) cancels between numerator and denominator.
+Choosing \(c = m\) makes every exponent non-positive, so no term exceeds 1 and the denominator is at least 1; this is the log-sum-exp trick in its softmax form.
+The online recurrence computes the maximum and the normalizer in one pass: keep a running maximum \(m_j = \max(m_{j-1}, x_j)\) and a running normalizer \(d_j = d_{j-1} e^{m_{j-1} - m_j} + e^{x_j - m_j}\), correcting the old normalizer whenever the maximum changes<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+By induction on \(j\), \(d_V = \sum_{j=1}^V e^{x_j - m_V}\) and \(m_V = \max_k x_k\), a proven statement in the source<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On a Tesla V100, the online version reduced memory accesses for softmax by 1.33 times and ran up to 1.3 times faster than the safe form for large batches, as a measured result<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+FlashAttention applies the same idea across blocks of keys and values, so the softmax of a row never has to be materialised in slow memory<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+For two blocks \(x^{(1)}, x^{(2)}\), \(m(x) = \max(m(x^{(1)}), m(x^{(2)}))\) and \(\ell(x) = e^{m(x^{(1)})-m(x)}\ell(x^{(1)}) + e^{m(x^{(2)})-m(x)}\ell(x^{(2)})\), where \(m\) is the maximum and \(\ell\) the sum of exponentials relative to it<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The algorithm rescales its partial output whenever a new block raises the running maximum, and the appendix proof shows by induction that the output is exact in exact arithmetic<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The source proves IO bounds, \(\Theta(N^2d^2M^{-1})\) HBM accesses against \(\Theta(Nd+N^2)\) for standard attention, but it gives no analysis of the rounding error of the tiled computation<sup id="fnref10:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Attention scores are a known source of instability in large models<sup id="fnref:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Scores are \(\langle q_i, k_j\rangle/\sqrt{d_h}\), where \(d_h\) is the head dimension<sup id="fnref:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+In scaling ViT beyond prior works, the authors observed divergent training loss after a few thousand steps, in models of around 8 billion parameters, caused by extremely large attention logits that gave almost one-hot attention weights<sup id="fnref2:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Their remedy applies layer normalization to the queries and keys before the dot product, and on an 8-billion-parameter model this prevented divergence from uncontrolled logit growth<sup id="fnref3:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+The small-scale study reproduced the instability at high learning rates, and found that qk-layernorm made training stable across three orders of magnitude of learning rate<sup id="fnref2:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+A second instability is output-logit divergence, where the logits become very negative; the remedy is z-loss, an auxiliary term \(\log^2 Z\) with coefficient \(10^{-4}\), where \(Z = \sum_j e^{y_j}\)<sup id="fnref3:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Both fixes are supported only by experiments at the stated scales; the sources give no proof that they prevent divergence in general.
+Residual connections keep the signal from shrinking or growing as it passes through layers: each block computes \(y = x + F(x)\), so the identity path carries the input forward unchanged<sup id="fnref:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+He et al. argue that identity shortcuts make it easy for the solver to drive the residual function toward zero, and report that their residual functions have smaller responses than plain layers on CIFAR-10<sup id="fnref2:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Their 34-layer residual network trained better than a plain 34-layer network with the same parameters, which is an experimental result on ImageNet<sup id="fnref3:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Glorot and Bengio derived an initialization for linear layers that keeps the variance of activations and back-propagated gradients roughly constant across layers, with \(n_i \operatorname{Var}[W^i] = 1\) and \(\operatorname{Var}[W^i] = 2/(n_i+n_{i+1})\) as a compromise<sup id="fnref:18"><a class="footnote-ref" href="#fn:18">18</a></sup>.
+They show that with the standard initialization the variance of back-propagated gradients decreases toward the input, and that their normalized initialization keeps it roughly constant, on a tanh network with five hidden layers<sup id="fnref2:18"><a class="footnote-ref" href="#fn:18">18</a></sup>.
+The derivation assumes linear activations, and He et al. note that this assumption is invalid for ReLU; they derive \(\operatorname{Var}[W^l] = 2/n_l\), which keeps the forward signal variance stable for rectifier networks<sup id="fnref:19"><a class="footnote-ref" href="#fn:19">19</a></sup>.
+He et al. report that their initialization let a 30-layer rectifier network converge, while the Xavier scheme stalled, and that if the forward signal is scaled by a factor \(\beta\) per layer, it changes by \(\beta^L\) after \(L\) layers<sup id="fnref2:19"><a class="footnote-ref" href="#fn:19">19</a></sup>.
+Xiong et al. show with mean field theory that, at initialization, the gradients of parameters near the output of the Post-LN Transformer are large, and that the Pre-LN placement keeps them well-behaved; the expected squared norm of the Pre-LN hidden states grows linearly with depth<sup id="fnref:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.
+Xiong et al. present this as a theorem with proof for a simplified single-head setting, and their training experiments on translation and BERT are the empirical evidence<sup id="fnref2:20"><a class="footnote-ref" href="#fn:20">20</a></sup>.
+The sources do not analyse how residual scaling and initialization interact with the fp16 or bf16 range, so the link to rounding error is not established here.
+Gradient clipping rescales the gradient when its norm is too large, and in loss-scaled training the gradients are unscaled before clipping.
+The source says that unscaling is simplest right after the backward pass but before gradient clipping or any other gradient-related computation<sup id="fnref17:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The small-scale study clips at global norm 1 by default<sup id="fnref4:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The sources give no rounding-error analysis of gradient clipping and do not show that it contains error growth.
+The unscaled AdamW update is \(\Delta = v/(\sqrt{u}+\epsilon)\) in the study's notation, where \(v\) and \(u\) are the first and second gradient moment averages; the default \(\epsilon\) is \(10^{-8}\)<sup id="fnref5:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+When the gradient root mean square is on the order of \(\epsilon\), the update shrinks and parameters stop receiving the intended learning signal<sup id="fnref6:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+In a 4.8-billion-parameter model at learning rate 0.3, lowering \(\epsilon\) from \(10^{-8}\) to \(10^{-15}\) improved the loss and avoided the collapse, while raising it to \(10^{-6}\) caused divergence<sup id="fnref7:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The authors believe the improvement will grow at scale; this is their hypothesis.
+The sources do not test what happens when the second moment underflows to zero in a 16-bit format, so that case is not established here.</p>
+<h2>When a training run goes wrong</h2>
+<p>A failing run usually shows one of a few recognisable patterns, and the first task is to tell them apart, because each points to a different remedy.
+In fp16 the largest finite value is 65,504, and overflowing values become infinities, from which NaNs can follow<sup id="fnref18:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Underflow is the opposite failure: any value smaller than \(2^{-24}\) becomes zero in fp16, and in one speech model about 5% of weight gradients had exponents below \(-24\)<sup id="fnref19:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Slow divergence has a different cause: attention logits that grow until attention collapses, and output logits that drift away from the log normalizer<sup id="fnref4:15"><a class="footnote-ref" href="#fn:15">15</a></sup><sup id="fnref8:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Without qk-layernorm, the learning rate at which models diverge became smaller as model size grew<sup id="fnref9:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.</p>
+<p>A loss spike is a fast jump in loss that often recovers, and it is a different event from slow divergence.
+One reported explanation is that when the learning rate is too large relative to curvature, fast loss spikes occur and the parameters oscillate until a region of smaller curvature is reached<sup id="fnref10:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+These are reported explanations, not proven causes.</p>
+<p>Overflow can be detected efficiently by inspecting the computed weight gradients, and one option is to skip the weight update when an overflow is detected<sup id="fnref20:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Watching the loss-scale value is a practical check: a scale that falls towards 1 or below means gradients are persistently overflowing<sup id="fnref:21"><a class="footnote-ref" href="#fn:21">21</a></sup>.
+If the scale stays stable but NaN values persist, check custom operations not registered with autocast that receive fp16 inputs, and operations that yield NaN even in fp32, such as the log of zero<sup id="fnref2:21"><a class="footnote-ref" href="#fn:21">21</a></sup>.
+Under bf16 there is no loss scaling, so NaN there signals a numerical problem in the model rather than a range issue<sup id="fnref3:21"><a class="footnote-ref" href="#fn:21">21</a></sup>.
+To locate overflow per module, the DebugUnderflowOverflow tool in Hugging Face Transformers inserts hooks that test inputs, outputs and weights after each forward call, and reports the frame where inf or NaN appears<sup id="fnref:22"><a class="footnote-ref" href="#fn:22">22</a></sup>.
+DeepSpeed requires an identical version of CUDA installed system-wide to the one PyTorch was built with<sup id="fnref2:22"><a class="footnote-ref" href="#fn:22">22</a></sup>.</p>
+<p>The small-scale proxy method works as follows: the source tracks the attention logit maximums across model scales at each learning rate and fits a quadratic to predict how the maximum attention logit changes with model scale<sup id="fnref11:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+From that fit it predicts that a 4.8B parameter model will be unstable at learning rate 1e-2 without qk-layernorm, and a model trained at that setting diverged as predicted<sup id="fnref12:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+Testing candidate causes is a separate experiment, in which the source transplants different values of maximum attention logit into a small network<sup id="fnref13:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The two known instabilities can be reproduced in small Transformers, and qk-layernorm and z-loss reduce learning-rate sensitivity and enable successful training<sup id="fnref14:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+This is experimental evidence, and the source does not claim these two causes are the only ones.</p>
+<ul>
+<li>If the loss scale collapses, lower the learning rate and find the overflowing module with the per-module tool.</li>
+<li>If the scale is stable but NaN persists, check custom operations, fp32-only operations and toolkit versions.</li>
+<li>If the loss spikes and recovers, check the learning rate against curvature and, for adaptive optimizers, consider a lower β2.</li>
+<li>If the loss rises slowly, log maximum attention logits and output logits, and test query/key normalization or z-loss at small scale.</li>
+</ul>
+<h2>Reproducibility: why temperature 0 is not deterministic</h2>
+<p>Greedy decoding at temperature 0 always picks the highest-probability token, so the sampling step is mathematically deterministic<sup id="fnref:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+Yet LLM APIs and open-source servers such as vLLM and SGLang still return different completions for the same prompt in practice<sup id="fnref2:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+A kernel is the GPU routine that performs one operation, such as a matrix multiplication or a normalization<sup id="fnref3:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+A reduction combines many numbers into fewer, such as summing a vector or taking the mean of squares over a row<sup id="fnref4:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+Floating-point addition is not associative, so the grouping of a sum can change its value<sup id="fnref5:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+In the article's toy model with 3 significant digits, \((0.1 + 10^{20}) - 10^{20}\) evaluates to 0 while \(0.1 + (10^{20} - 10^{20})\) evaluates to 0.1, because the small term is lost when added to the large one first<sup id="fnref6:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+Summing the values from \(10^{-10}\) to \(1\) and their negatives in 10000 random orders gave 102 distinct results<sup id="fnref7:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.</p>
+<p>A common hypothesis blames concurrency: GPU threads finish in a varying order, and an atomic add (a hardware read-modify-write into one memory location, with no guaranteed order) accumulates values in that order<sup id="fnref8:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+The article says this hypothesis is not entirely wrong but misses the main cause<sup id="fnref9:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+Repeating the same bfloat16 matrix multiplication on the same data gave bitwise equal results 1000 times on a GPU<sup id="fnref10:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+The authors' analysis is that the typical LLM forward pass contains essentially no atomic adds, so it is run-to-run deterministic, and that the real culprit is a lack of batch invariance<sup id="fnref11:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+Server load varies from the user's point of view, so batch size and reduction order vary, and each request's output changes<sup id="fnref12:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+In the authors' demonstration, one row multiplied alone differed from the first row of a full-batch product by up to 1669.25<sup id="fnref13:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.</p>
+<p>Pointwise operations are treated as batch-invariant, so three reduction operations need care: RMSNorm (root-mean-square normalization), matrix multiplication and attention<sup id="fnref14:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+For RMSNorm, the reduction order for each element must stay fixed whatever the batch size, and a strategy that splits the work when the batch is small breaks this<sup id="fnref15:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+For matrix multiplication, split-K variants (which split the summation dimension across parallel workers) break invariance, so the easiest fix is one kernel configuration for all shapes, at some loss of performance<sup id="fnref16:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+For attention, the KV cache is updated before the attention kernel, so a token's reduction does not depend on how many tokens are processed at once<sup id="fnref17:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+For split-KV decoding, the remedy is a fixed split size rather than a fixed number of splits<sup id="fnref18:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.</p>
+<p>In the article's experiment, Qwen3-235B-A22B-Instruct-2507 gave 80 unique completions in 1000 samples at temperature 0, and with batch-invariant kernels all 1000 were identical<sup id="fnref19:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+On one GPU serving Qwen-3-8B, 1000 sequences took 26 seconds with default vLLM, 55 seconds with unoptimised deterministic vLLM and 42 seconds with an improved attention kernel<sup id="fnref20:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+This throughput comparison is a single small test, and the authors say the deterministic kernels were not heavily optimised<sup id="fnref21:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+Differing sampler and trainer numerics turn on-policy reinforcement learning into effectively off-policy training, and deterministic inference lets the two match bitwise<sup id="fnref22:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.
+These reinforcement learning results come from one setup reported by the authors, not from a general proof.</p>
+<h2>Side by side: formats and techniques compared</h2>
+<p>Compare range separately from precision; bf16 avoids fp16’s loss-scaling requirement in the reported training experiments<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Bits</th>
+<th>Largest normal magnitude</th>
+<th>Mantissa bits</th>
+<th>Scaling</th>
+<th>Use; evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>fp32</td>
+<td>32</td>
+<td>\(3.40\times10^{38}\)</td>
+<td>23</td>
+<td>—</td>
+<td>Training baseline; format specification<sup id="fnref12:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>fp16</td>
+<td>16</td>
+<td>65,504</td>
+<td>10</td>
+<td>Loss scaling where needed</td>
+<td>Mixed-precision training; experiments<sup id="fnref13:7"><a class="footnote-ref" href="#fn:7">7</a></sup><sup id="fnref24:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+<tr>
+<td>bf16</td>
+<td>16</td>
+<td>\(3.38\times10^{38}\)</td>
+<td>7</td>
+<td>No loss scaling</td>
+<td>Training; cross-domain experiments<sup id="fnref14:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>fp8 E4M3</td>
+<td>8</td>
+<td>448</td>
+<td>3</td>
+<td>Per-tensor factors</td>
+<td>Weights/activations; recommended assignment<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>fp8 E5M2</td>
+<td>8</td>
+<td>57,344</td>
+<td>2</td>
+<td>Per-tensor factors</td>
+<td>Gradients; recommended assignment<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup></td>
+</tr>
+<tr>
+<td>Microscaling fp8</td>
+<td>8 + 8/32</td>
+<td>Scale-dependent</td>
+<td>3 or 2</td>
+<td>Shared block scale</td>
+<td>Dot-product inputs; emulated experiments<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Microscaling fp4</td>
+<td>4 + 8/32</td>
+<td>Scale-dependent</td>
+<td>1</td>
+<td>Shared block scale</td>
+<td>Weights with 6-bit activations/gradients; experimental loss penalty<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>16-bit fixed point</td>
+<td>16</td>
+<td>Integer-split-dependent</td>
+<td>Fixed fractional length</td>
+<td>—</td>
+<td>MNIST/CIFAR-10 training; experiments with stochastic rounding<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Remedy</th>
+<th>Problem addressed</th>
+<th>Cost</th>
+<th>Limitation; support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Loss scaling</td>
+<td>fp16 gradient underflow</td>
+<td>Scale loss; unscale gradients</td>
+<td>Avoid overflow; experiments<sup id="fnref25:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+<tr>
+<td>fp32 master weights</td>
+<td>Cancelled small updates</td>
+<td>Extra fp32 weight copy</td>
+<td>Not universally needed; experiments<sup id="fnref26:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+<tr>
+<td>Stochastic rounding</td>
+<td>Cancelled weight updates</td>
+<td>Random-bit generation</td>
+<td>Matched five of seven bf16 applications; simulations<sup id="fnref15:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+<tr>
+<td>Kahan summation</td>
+<td>Cancelled updates accumulated across iterations</td>
+<td>One bf16 auxiliary per weight; three extra additions/subtractions</td>
+<td>Doubles weight storage; matched seven applications in simulations<sup id="fnref16:10"><a class="footnote-ref" href="#fn:10">10</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>In Revisiting BFloat16 Training, “16-bit” units still accumulate internally in fp32; weights, optimizer states, inputs and outputs are bf16<sup id="fnref8:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Kahan compensation uses nearest rounding throughout, rather than requiring stochastic rounding simultaneously<sup id="fnref9:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+These remedies do not replace exponent range: the paper’s fp16 experiments without loss scaling still showed substantial accuracy degradation<sup id="fnref10:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+For online softmax and query/key normalization, see the section on error growth; for deterministic kernels, see the section on reproducibility.</p>
+<h2>Summary and self-check questions</h2>
+<p>Data movement and number format constrain speed alongside arithmetic throughput<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup><sup id="fnref21:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Exponent range and significand precision are separate resources: bfloat16 retains single precision's exponent range, not its precision<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Wide accumulators and single-precision master weights protect sums and small weight updates<sup id="fnref22:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Nearest rounding of weight updates cancels small updates, and stochastic rounding is unbiased in expectation, so the rounded weights still move on average<sup id="fnref11:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+In 16-bit-only training on the BFloat16 unit, stochastic rounding alone matched 32-bit accuracy on five of seven applications, and adding Kahan compensated summation closed the remaining gaps<sup id="fnref12:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The Kahan variant keeps an extra 16-bit auxiliary value per weight, so it doubles weight memory<sup id="fnref13:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+These results come from simulated 16-bit-FPU training on listed tasks, and the paper does not claim a general guarantee for all models<sup id="fnref14:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Gradient range problems are addressed by loss scaling and fp32 master weights<sup id="fnref23:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Attention-score and output-logit growth were observed experimentally, and query/key normalization and z-loss mitigated them<sup id="fnref15:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+The inference article attributes nondeterminism to kernels lacking batch invariance, so their results change with batch size<sup id="fnref23:23"><a class="footnote-ref" href="#fn:23">23</a></sup>.</p>
+<ul>
+<li>When does nearest rounding erase an update, and how do master weights or stochastic rounding help?</li>
+<li>Why did bfloat16 training avoid loss scaling in the reported experiments?</li>
+<li>How does the online softmax recurrence keep its denominator exact when the running maximum changes?</li>
+<li>How would a loss-scale history help distinguish gradient overflow from other not-a-number causes?</li>
+<li>Which small-scale measurements would help investigate growing attention scores?</li>
+<li>Why can batch size change a temperature-zero answer, and what must batch-invariant kernels preserve?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Ivanov, A., Dryden, N., Ben-Nun, T., Li, S., Hoefler, T. (2020). <em>Data Movement Is All You Need: A Case Study on Optimizing Transformers</em>. arXiv preprint 2007.00072. Cited at page 1.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Micikevicius, P., Narang, S., Alben, J., Diamos, G., Elsen, E., Garcia, D., Ginsburg, B., Houston, M., Kuchaiev, O., Venkatesh, G., et al. (2017). <em>Mixed Precision Training</em>. arXiv preprint 1710.03740. Cited at pages 1, 2, 3, 4, 5, 6, 9.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Jouppi, N. P., Young, C., Patil, N., Patterson, D., Agrawal, G., Bajwa, R., Bates, S., Bhatia, S., Boden, N., Borchers, A., et al. (2017). <em>In-Datacenter Performance Analysis of a Tensor Processing Unit</em>. arXiv preprint 1704.04760. Cited at pages 1, 3, 4, 5, 6.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Dao, T., Fu, D. Y., Ermon, S., Rudra, A., Ré, C. (2022). <em>FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</em>. arXiv preprint 2205.14135. Cited at pages 3, 5, 6.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Milakov, M., Gimelshein, N. (2018). <em>Online normalizer calculation for softmax</em>. arXiv preprint 1805.02867.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Micikevicius, P., Stosic, D., Burgess, N., Cornea, M., Dubey, P., Grisenthwaite, R., Ha, S., Heinecke, A., Judd, P., Kamalu, J., et al. (2022). <em>FP8 Formats for Deep Learning</em>. arXiv preprint 2209.05433. Cited at pages 2, 3, 4.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Kalamkar, D., Mudigere, D., Mellempudi, N., Das, D., Banerjee, K., Avancha, S., Vooturi, D. T., Jammalamadaka, N., Huang, J., Yuen, H., et al. (2019). <em>A Study of BFLOAT16 for Deep Learning Training</em>. arXiv preprint 1905.12322. Cited at pages 1, 3, 4, 5, 8.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Rouhani, B. D., Zhao, R., More, A., Hall, M., Khodamoradi, A., Deng, S., Choudhary, D., Cornea, M., Dellinger, E., Denolf, K., et al. (2023). <em>Microscaling Data Formats for Deep Learning</em>. arXiv preprint 2310.10537. Cited at pages 1, 3, 4, 7.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Gupta, S., Agrawal, A., Gopalakrishnan, K., Narayanan, P. (2015). <em>Deep Learning with Limited Numerical Precision</em>. arXiv preprint 1502.02551. Cited at pages 1, 2, 3, 4.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Zamirai, P., Zhang, J., Aberger, C. R., De Sa, C. (2020). <em>Revisiting BFloat16 Training</em>. arXiv preprint 2010.06192. Cited at pages 1, 2, 3, 5, 6, 9, 10, 11, 12, 20, 23, 33.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>Higham, N. J. (1993). <a href="https://nhigham.com/wp-content/uploads/2023/10/high93s.pdf"><em>The Accuracy of Floating Point Summation</em></a>. SIAM Journal on Scientific Computing 14(4).&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>learn.mit.edu (2019). <a href="https://learn.mit.edu/courses/o/18-335j-introduction-to-numerical-methods-spring-2019/906cd44ea38d0bb54e13138efd67f3a1_MIT18_335JS19_lec3-1.pdf"><em>18.335J (S19) Lecture 3a - Notes on the accuracy of naive summation</em></a>. learn.mit.edu (institutional).&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>numerics-explained.vercel.app (n.d.). <a href="https://numerics-explained.vercel.app/learn/03-accumulation"><em>Accumulation error · Numerics Explained</em></a>. numerics-explained.vercel.app (guide).&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>marvinvanaalst.github.io (n.d.). <a href="https://marvinvanaalst.github.io/ref/reliable/summation-reductions"><em>Marvin van Aalst</em></a>. marvinvanaalst.github.io (blog).&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+<li id="fn:15">
+<p>Dehghani, M., Djolonga, J., Mustafa, B., Padlewski, P., Heek, J., Gilmer, J., Steiner, A., Caron, M., Geirhos, R., Alabdulmohsin, I., et al. (2023). <em>Scaling Vision Transformers to 22 Billion Parameters</em>. arXiv preprint 2302.05442. Cited at page 2.&#160;<a class="footnote-backref" href="#fnref:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:15" title="Jump back to footnote 15 in the text">&#8617;</a></p>
+</li>
+<li id="fn:16">
+<p>Wortsman, M., Liu, P. J., Xiao, L., Everett, K., Alemi, A., Adlam, B., Co-Reyes, J. D., Gur, I., Kumar, A., Novak, R., et al. (2023). <em>Small-scale proxies for large-scale Transformer training instabilities</em>. arXiv preprint 2309.14322. Cited at pages 2, 4, 8, 9, 10.&#160;<a class="footnote-backref" href="#fnref:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:16" title="Jump back to footnote 16 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:16" title="Jump back to footnote 16 in the text">&#8617;</a></p>
+</li>
+<li id="fn:17">
+<p>He, K., Zhang, X., Ren, S., Sun, J. (2015). <em>Deep Residual Learning for Image Recognition</em>. arXiv preprint 1512.03385.&#160;<a class="footnote-backref" href="#fnref:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:17" title="Jump back to footnote 17 in the text">&#8617;</a></p>
+</li>
+<li id="fn:18">
+<p>Glorot, X., Bengio, Y. (2010). <em>Understanding the difficulty of training deep feedforward neural networks</em>. International Conference on Artificial Intelligence and Statistics.&#160;<a class="footnote-backref" href="#fnref:18" title="Jump back to footnote 18 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:18" title="Jump back to footnote 18 in the text">&#8617;</a></p>
+</li>
+<li id="fn:19">
+<p>He, K., Zhang, X., Ren, S., Sun, J. (2015). <a href="https://www.openaccess.thecvf.com/content_iccv_2015/papers/He_Delving_Deep_into_ICCV_2015_paper.pdf"><em>Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification</em></a>. IEEE/CVF International Conference on Computer Vision (ICCV).&#160;<a class="footnote-backref" href="#fnref:19" title="Jump back to footnote 19 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:19" title="Jump back to footnote 19 in the text">&#8617;</a></p>
+</li>
+<li id="fn:20">
+<p>Xiong, R., Yang, Y., He, D., Zheng, K., Zheng, S., Xing, C., Zhang, H., Lan, Y., Wang, L., Liu, T. (2020). <em>On Layer Normalization in the Transformer Architecture</em>. arXiv preprint 2002.04745.&#160;<a class="footnote-backref" href="#fnref:20" title="Jump back to footnote 20 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:20" title="Jump back to footnote 20 in the text">&#8617;</a></p>
+</li>
+<li id="fn:21">
+<p>Brenndoerfer, M. (2026). <a href="https://mbrenndoerfer.com/writing/mixed-precision-training-fp16-bf16-loss-scaling/debugging-mixed-precision-training"><em>Debugging Mixed Precision Training</em></a>. mbrenndoerfer.com (guide).&#160;<a class="footnote-backref" href="#fnref:21" title="Jump back to footnote 21 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:21" title="Jump back to footnote 21 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:21" title="Jump back to footnote 21 in the text">&#8617;</a></p>
+</li>
+<li id="fn:22">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/docs/transformers/v4.57.1/debugging"><em>Multi-GPU debugging · Hugging Face</em></a>. huggingface.co (official).&#160;<a class="footnote-backref" href="#fnref:22" title="Jump back to footnote 22 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:22" title="Jump back to footnote 22 in the text">&#8617;</a></p>
+</li>
+<li id="fn:23">
+<p>Thinking Machines Lab (2025). <a href="https://dx.doi.org/10.64434/tml.20250910"><em>Defeating Nondeterminism in LLM Inference</em></a>. dx.doi.org (institutional).&#160;<a class="footnote-backref" href="#fnref:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:23" title="Jump back to footnote 23 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:23" title="Jump back to footnote 23 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
