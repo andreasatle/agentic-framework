@@ -270,7 +270,7 @@
   "title": "Why Thinking Longer Helps an LLM Reason, and Where It Stops",
   "date": "2026-10-18",
   "summary": "Search, verification and reinforcement learning for reasoning, from five papers the swarm chose itself.",
-  "topic": "research"
+  "chapter": 45
  },
  {
   "href": "/static/agentswarm/jepa-tutorial.html",
