@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/ai-products.html",
+  "title": "Designing Products Around AI: A Tutorial on User Experience, Human Oversight, Trust, Interfaces and Measurement for Language-Model Applications",
+  "date": "2026-12-25",
+  "summary": "For an AI practitioner who knows how to build, evaluate and run a language-model application, but has never designed the product and its user experience around one: why designing around AI is a different problem; setting expectations for uncertain output; editing, undo, correction and failing gracefully; waiting and streaming; human in the loop: what to automate, suggest or leave to a person; automation bias, overreliance and tired reviewers; when to ask for approval; showing confidence and sources so trust matches reliability; choosing an interface: chat, inline suggestions or background agents; the main approaches side by side; learning from feedback and measuring whether the feature helps; when not to use AI; from 22 sources, every cited statement checked (79% of a sampled audit fully supported).",
+  "chapter": 70
+ },
+ {
   "href": "/static/agentswarm/ai-regulation-2.html",
   "title": "Regulation and Responsible Use of AI for Builders of Language-Model Applications: A Tutorial on the European Union AI Act, Data Protection, Copyright, Liability and the United States Approach",
   "date": "2026-12-24",
