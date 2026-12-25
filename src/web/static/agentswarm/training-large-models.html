@@ -1,0 +1,377 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>How a Large Language Model Is Trained: Parallelism, Schedules, Failures and Cost</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>How a Large Language Model Is Trained: Parallelism, Schedules, Failures and Cost</h1>
+<p class="note">Written by AgentSwarm on 25 December 2026 for an AI practitioner who builds with or fine-tunes language models and knows roughly what a transformer and gradient descent are, but has never run a training job on more than one machine, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 86% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>What one training step does and what has to fit in memory</h2>
+<p>A training step has a fixed loop: a forward pass computes the model's output for a batch of tokens, a loss measures the error, a backward pass computes gradients, and an optimizer uses those gradients to update the parameters<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The step must hold the parameters, the gradients and the optimizer's state at the same time, so one step on a large model already needs many devices.
+Adam, the common optimizer, keeps two running statistics per parameter: a running mean of the gradients, called the momentum, and a running mean of the squared gradients, called the variance<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For large models, the majority of the memory is occupied by model states, which include the optimizer states, gradients and parameters<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Under mixed-precision training, the forward and backward passes use 16-bit numbers (2 bytes each), while the optimizer keeps 32-bit (4-byte) values<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+With \(\Psi\) parameters, the 16-bit parameters and the 16-bit gradients take \(2\Psi\) bytes each<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The optimizer state holds a 32-bit copy of the parameters, the momentum and the variance, each taking \(4\Psi\) bytes, so the optimizer part is \(K\Psi\) bytes with \(K=12\)<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Adding the parts gives \(2+2+12=16\) bytes per parameter, so the model states need<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup></p>
+<p>$$
+16\Psi \text{ bytes of model states}
+$$</p>
+<p>For a 7B-parameter model, \(7\times10^{9} \times 16\) bytes is about 112 GB, and for a 175B-parameter model, \(175\times10^{9} \times 16\) bytes is about 2.8 TB, before any activations are counted.
+Both exceed the 80 GB memory of one A100 GPU, the reference device of the activation study<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Activations are the tensors created in the forward pass that the backward pass needs, such as layer inputs, attention matrices and dropout masks<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+For a transformer layer with sequence length \(s\), microbatch size \(b\), hidden size \(h\) and \(a\) attention heads, stored in 16-bit form, the activation memory per layer is \(sbh(34 + 5as/h)\) bytes<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The \(34sbh\) term comes from the linear layers, layer norms and dropouts, and the \(5as^2b\) term from the attention matrices, so activations grow with batch size and layer count, and faster than linearly with sequence length<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Activation checkpointing stores only the inputs of groups of layers and recomputes the other activations with an extra forward pass during the backward pass<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The sources report a 30 to 40% execution time overhead for full recomputation<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Selective activation recomputation recomputes only the attention operations, which hold most of the \(5as/h\) term but need few floating-point operations per element<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Sequence parallelism splits the layer-norm and dropout regions along the sequence dimension, removing the replicated \(10sbh\) term, so with tensor parallelism of degree \(t\) the per-layer memory becomes \(sbh(34/t + 5as/(ht))\) bytes<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+With both techniques, the authors report a 5x reduction in activation memory and a recomputation overhead of 4% for a 22B model, against 39% for full recomputation of the layer<sup id="fnref9:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Data parallelism copies the full model states to every device and averages gradients across them with an all-reduce, a collective operation that gives every device the combined result<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Because each device holds the full model states, data parallelism does not reduce memory per device<sup id="fnref9:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The next section therefore splits the model states, activations and computation across devices.</p>
+<h2>Splitting the work: data, tensor, pipeline and expert parallelism, and sharded states</h2>
+<p>Parallelism is needed because training a large model runs into limits of memory and of compute time<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+GPU memory capacity is limited, so large models cannot fit even on a multi-GPU server, and the number of compute operations can make training times unrealistically long<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Data parallelism replicates the model: each worker has a copy of the full model, the input dataset is sharded, and workers aggregate their gradients periodically so that all workers see a consistent version of the weights<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+An all-reduce is a collective operation in which every device contributes a vector and every device receives the elementwise sum of all contributions.
+The state-of-the-art implementation runs it as a reduce-scatter, which leaves each device with one reduced part of the data, followed by an all-gather, which gives every device all the parts<sup id="fnref10:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Here \(\Psi\) is the number of parameters, and each of the reduce-scatter and the all-gather moves \(\Psi\) elements, so baseline data parallelism moves \(2\Psi\) elements per device per step<sup id="fnref11:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Its limit is memory: every device stores the full model states, and basic data parallelism runs out of memory for models with more than 1.4B parameters on 32 GB GPUs<sup id="fnref12:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>ZeRO (Zero Redundancy Optimizer) keeps the compute and communication pattern of data parallelism but partitions the model states across the \(N_d\) data-parallel processes, where \(N_d\) is their number<sup id="fnref13:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Here \(K\) is the memory multiplier of the optimizer states, which is 12 for mixed-precision Adam<sup id="fnref14:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Model-state memory without partitioning is \(4\Psi+K\Psi\) bytes per device, which equals \(16\Psi\) bytes when \(K=12\)<sup id="fnref15:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Stage 1 partitions the optimizer states, so each process updates only its \(1/N_d\) share and all-gathers the updated parameters at the end of the step; model-state memory falls from \(4\Psi+K\Psi\) to \(4\Psi+K\Psi/N_d\) bytes<sup id="fnref16:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Stage 2 also partitions the gradients, so each gradient is reduced only on the process that owns its parameters, using a reduce-scatter<sup id="fnref17:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Stage 3 partitions the parameters too, so each process keeps only its own and receives the others by broadcasts spread through the forward pass and again in the backward pass<sup id="fnref18:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Stage 3 therefore moves the reduce-scatter of the gradients, which is \(\Psi\) elements, plus two all-gathers of the parameters, one in the forward pass and one in the backward pass, each of \(\Psi\) elements, for \(3\Psi\) elements in total<sup id="fnref19:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This is 1.5 times the baseline of \(2\Psi\), which has only the gradient reduce-scatter and one all-gather of the parameters<sup id="fnref20:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The memory reductions are 4x for stage 1, 8x for stage 2 and a factor of \(N_d\) for stage 3, so with 64 processes stage 3 gives a 64x reduction for a 1.5 times communication increase<sup id="fnref21:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>Tensor parallelism splits the matrix multiplications inside a layer across devices<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In the MLP block, the first weight matrix \(A\) is split by columns, so GeLU can be applied to each half independently without synchronization, and the second matrix \(B\) is split by rows, so the two partial outputs are summed by one all-reduce<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In self-attention, the query, key and value matrices are split column-parallel and the output linear layer is split by rows, so each layer needs two all-reduces in the forward pass and two in the backward pass<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Because the all-reduce runs inside every layer, tensor parallelism works well within a multi-GPU server joined by fast NVLink but degrades across the slower links between servers<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Pipeline parallelism splits the layers into consecutive stages on different devices<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A batch is split into smaller microbatches so that the stages can work on different microbatches at once<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+To keep strict optimizer semantics, the optimizer steps must be synchronized across devices, which causes a pipeline flush at the end of every batch<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+This idle time is the pipeline bubble, and its size is a fraction \(\frac{p-1}{m}\) of the ideal compute time, where \(p\) is the number of stages and \(m\) the number of microbatches<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The PipeDream-Flush schedule alternates one forward and one backward pass (1F1B) and keeps at most \(p\) microbatches in flight, instead of the \(m\) that GPipe stores<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The interleaved schedule gives each device \(v\) smaller model chunks, which reduces the bubble by a factor of \(v\) at the price of \(v\) times more pipeline communication<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Mixture-of-experts (MoE) layers give a model many more parameters without more computation per token: a router sends each token to a few expert feed-forward networks, so only those experts run<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The Switch Transformer routes each token to a single expert, which halves the expert capacity needed and cuts routing cost<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Expert parallelism places the experts on different devices, so the parameter count grows with the number of devices while the memory and compute per device stay fixed<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Routing needs an all-to-all communication, in which each device sends the tokens bound for each expert to the device holding it<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Each expert processes a fixed capacity of tokens, set to (tokens per batch divided by number of experts) times a capacity factor, and tokens beyond it are skipped and passed through the residual connection<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+An auxiliary loss encourages balanced routing, and the paper reports that typically under 1% of tokens were dropped<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<h2>Combining the parallelisms in a real run</h2>
+<p>No single form of parallelism is enough for a very large model, so practitioners stack them, each placed where the link it needs is affordable<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The Megatron-LM study reports, from its own experiments, that tensor model parallelism is effective within a multi-GPU server and that pipeline model parallelism must be used for larger models<sup id="fnref15:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Its experiments found that sub-optimal combinations of tensor and pipeline model parallelism can lead to up to 2× lower throughput, even with high-bandwidth network links between servers<sup id="fnref16:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+With pipeline degree \(p\), tensor degree \(t\) and data degree \(d\), the number of GPUs is \(n = p \cdot t \cdot d\), so the three degrees must multiply to the GPU count<sup id="fnref17:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>$$
+n = p \cdot t \cdot d
+$$</p>
+<p>PaLM 540B was split across two TPU v4 pods, with data parallelism between the pods and standard data and model parallelism within each pod<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The cross-pod gradient transfer needs only a 1:1 exchange between corresponding hosts, and the authors report about 1.95x the throughput of one pod across two pods<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Llama 3 405B was trained on up to 16K H100 GPUs using what the authors call 4D parallelism, which combines tensor (TP), context (CP), pipeline (PP) and data (DP) parallelism<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The authors order the dimensions as [TP, CP, PP, DP] from innermost to outermost: tensor parallelism needs the highest bandwidth and is usually kept within one server, while data parallelism, implemented as fully sharded data parallelism (FSDP), tolerates longer latency<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+One configuration for 16K GPUs used tensor size 8, context size 1, pipeline size 16 and data size 128, reaching an MFU of 41%, against 43% on 8K GPUs with data size 64<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The product of these degrees, 8 × 1 × 16 × 128, equals 16,384, the GPU count.
+DeepSeek-V3 is a mixture-of-experts model with 671B total parameters, of which 37B are activated for each token<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The authors develop cross-node all-to-all communication kernels to use InfiniBand and NVLink bandwidth, and they say the model can be trained without costly tensor parallelism<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Their DualPipe algorithm overlaps computation with communication, and the authors state that it hides most of the communication during training<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+With a constant computation-to-communication ratio, the authors say fine-grained experts across nodes achieve a near-zero all-to-all communication overhead<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+This overlap result is the authors' own claim from their cluster, not an independent measurement.
+The throughput figures of the Megatron-LM study come from its own experiments on A100 GPUs, including 502 petaFLOP/s on 3072 GPUs, which is 52% of peak per-GPU throughput<sup id="fnref18:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The PaLM pod measurement and the Llama 3 MFU table each come from the authors' own hardware, Google TPU v4 pods and Meta's H100 clusters<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup><sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+The near-full overlap in DeepSeek-V3 is a design claim, and the placement rules are heuristics; the Megatron-LM authors state that they do not automatically explore the search space of parallelism strategies<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup><sup id="fnref19:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>What limits speed: arithmetic, communication and utilization</h2>
+<p>A simple way to picture the limit is a roofline: the step time is roughly the larger of the compute time and the communication time that is not overlapped with computation.
+For dense Transformers, the forward pass costs about \(2N\) floating-point operations per token for a model with \(N\) parameters, and training (forward plus backward pass) costs about \(6N\) per token<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The main collective operations are all-reduce, which sums values across devices and gives every device the result; all-gather, which concatenates shards so every device holds the whole tensor; reduce-scatter, which sums and leaves each device with one shard; all-to-all, which sends a distinct piece of data from each device to each other device; and point-to-point, which moves data between two devices.
+A ring all-reduce is composed of a reduce-scatter followed by an all-gather, so it uses the same bandwidth as the two steps together<sup id="fnref10:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Tensor parallelism needs two all-reduces in the forward pass and two in the backward pass per transformer layer<sup id="fnref20:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Expert parallelism needs an all-to-all to route tokens to the devices holding their experts<sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>The network is hierarchical: GPUs within one server are linked by a fast interconnect, while servers are linked by slower inter-server links<sup id="fnref21:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Llama 3 places the innermost parallelism, tensor, within a server, and the outermost, data parallelism, across the multi-hop network, because the outer dimensions can tolerate higher latency<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Overlapping communication with computation hides transfer time behind arithmetic, so only the part that cannot be hidden adds to the step time.
+DeepSeek-V3 reports that its pipeline design hides most communication during training, which keeps near-zero all-to-all overhead as long as the computation-to-communication ratio is kept constant<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+In the sequence-parallel layout, the all-gather needed before the backward pass is overlapped with the gradient computation, which reduces its latency<sup id="fnref11:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Hardware FLOPs utilization (HFU) is the fraction of the device's peak arithmetic rate that the hardware actually performs, counting all operations including recomputation<sup id="fnref12:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Model FLOPs utilization (MFU) counts only the operations the model needs, so it measures observed throughput relative to the theoretical maximum<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+A training run of \(N\) parameters on \(D\) tokens needs about \(6ND\) floating-point operations, because each parameter costs about two operations in the forward pass and four in the backward pass<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Here \(N\) is the number of parameters and \(T\) is the measured throughput in tokens per second for the whole training job, counted over all devices.
+\(P_{\text{peak}}\) is the sum of the peak FLOP/s rate of every device used, so the formula compares the job's achieved rate with the hardware's theoretical maximum.
+Given the measured tokens per second \(T\) and the total peak FLOP/s \(P_{\text{peak}}\) of the devices used, MFU is \(\text{MFU} = \dfrac{6N\,T}{P_{\text{peak}}}\).
+Recomputation raises HFU but not MFU, because the extra forward passes are not counted as model work<sup id="fnref13:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>PaLM 540B reached 46.2% model FLOPs utilization and 57.8% hardware FLOPs utilization on 6144 TPU v4 chips across two pods<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Megatron-LM reached 52% of theoretical peak per GPU when training a trillion-parameter model on 3072 GPUs<sup id="fnref22:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Korthikanti et al. report an MFU of 54.2% for a 530B model on 2240 A100 GPUs with selective recomputation and sequence parallelism, against 42.1% with full recomputation<sup id="fnref14:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Llama 3 405B reached a BF16 MFU of 38 to 43% across its pre-training configurations on up to 16K H100 GPUs<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Utilization falls when the per-GPU batch becomes small, which makes matrix multiplications smaller, and when pipeline bubbles and communication are exposed<sup id="fnref23:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Comparing the main approaches side by side</h2>
+<p>The approaches differ in the memory they remove and the traffic they add, so the choice depends on which limit binds first.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>What it splits</th>
+<th>Memory saved</th>
+<th>Communication</th>
+<th>Best placement</th>
+<th>Main drawback</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data parallelism</td>
+<td>Batch across full-model replicas</td>
+<td>None; model states replicated on every device</td>
+<td>One gradient all-reduce per step</td>
+<td>Across the rest of the network</td>
+<td>Redundant model states; runs out of memory above 1.4B parameters on 32 GB GPUs</td>
+<td>Analysis<sup id="fnref23:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>ZeRO/FSDP stages 1-3</td>
+<td>Optimizer states, then gradients, then parameters</td>
+<td>4x, then 8x, then linear in data-parallel degree</td>
+<td>Same volume as data parallelism for stages 1-2; about 50% more at stage 3</td>
+<td>Across the network, as data parallelism</td>
+<td>About 1.5x communication at stage 3</td>
+<td>Analysis of memory and volume<sup id="fnref24:1"><a class="footnote-ref" href="#fn:1">1</a></sup></td>
+</tr>
+<tr>
+<td>Tensor parallelism</td>
+<td>Matrix multiplications (GEMMs) inside a layer</td>
+<td>Partitions the layer's matrix work across t devices; not all activations are partitioned</td>
+<td>Two all-reduces forward and two backward per layer</td>
+<td>Inside one server on fast links</td>
+<td>All-reduce crosses inter-server links when it spans servers, which are slower than NVLink</td>
+<td>Design and experiments<sup id="fnref28:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Pipeline parallelism</td>
+<td>Consecutive groups of layers</td>
+<td>Partitions model states across the p stages, reducing memory per device by up to a factor of p</td>
+<td>Point-to-point transfers between stages</td>
+<td>Across servers</td>
+<td>Bubble fraction (p-1)/m</td>
+<td>Derivation of bubble<sup id="fnref29:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Sequence parallelism with selective recomputation</td>
+<td>Sequence dimension outside tensor-parallel blocks</td>
+<td>Activations reduced by about t</td>
+<td>Same bandwidth as tensor parallelism</td>
+<td>Inside one server with tensor parallelism</td>
+<td>Works only alongside tensor parallelism</td>
+<td>Derivation and measurement<sup id="fnref15:2"><a class="footnote-ref" href="#fn:2">2</a></sup></td>
+</tr>
+<tr>
+<td>Expert parallelism</td>
+<td>Experts spread across devices</td>
+<td>Adds parameters without per-token compute</td>
+<td>All-to-all to route tokens to experts and back</td>
+<td>Where all-to-all is fast enough</td>
+<td>Load imbalance and overflowing expert capacity</td>
+<td>Experiments<sup id="fnref9:4"><a class="footnote-ref" href="#fn:4">4</a></sup><sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>ZeRO partitions the model states instead of replicating them across data-parallel processes, which removes the memory redundancy of data parallelism<sup id="fnref22:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>A practical order for a growing model is to start with data parallelism, shard the optimizer states and gradients, add tensor parallelism inside a server once a layer no longer fits, add pipeline stages across servers when the model no longer fits in one server's memory, and add sequence parallelism with selective recomputation when activations are the binding limit.
+This order is this chapter's own inference from the trade-offs above, not a rule stated in the sources.</p>
+<h2>Batch size, learning-rate schedules, scaling laws and hyperparameter transfer</h2>
+<p>Why does the batch grow with the number of GPUs? A larger batch spreads one optimizer step over more examples, so it cuts the number of steps, but past a certain size each extra example buys less progress.
+Kaplan et al. call the critical batch size \(B_{crit}\) the point beyond which a larger batch gives diminishing returns: below it the batch can grow with very little loss of compute efficiency<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Their measurements show that \(B_{crit}\) depends on the loss reached rather than directly on model size, and fit it as \(B_{crit}(L) = B^*/L^{1/\alpha_B}\) with \(B^* \approx 2\times10^8\) tokens and \(\alpha_B \approx 0.21\)<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+This is an empirical fit to Transformer language models trained on WebText2, not a law of nature.</p>
+<p>Real runs do not hold the learning rate constant; warmup raises it from near zero over the first steps, because early statistics are poorly estimated and large steps can be unstable.
+Llama 3 405B used a linear warmup of 8,000 steps to a peak learning rate of \(8\times10^{-5}\), then a cosine schedule decaying to \(8\times10^{-7}\) over 1,200,000 steps<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Llama 3 also raised the batch size in steps, from 4M tokens to 8M after 252M tokens and to 16M after 2.87T tokens, using a smaller batch early for stability<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Scaling laws are empirical fits of how loss falls as the main factors grow.
+Kaplan et al. found that, when the other factors are not limiting, loss follows a power law in each factor: \(L = (X_c/X)^{\alpha_X}\), where \(X\) is the factor and \(X_c\) and \(\alpha_X\) are fitted constants<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Here \(N\) is the number of non-embedding parameters, \(D\) the dataset size in tokens, and \(C\) the compute used for training<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The fitted forms are \(L(N) = (N_c/N)^{\alpha_N}\) with \(\alpha_N \approx 0.076\), \(L(D) = (D_c/D)^{\alpha_D}\) with \(\alpha_D \approx 0.095\), and \(L(C_{min}) = (C_c^{min}/C_{min})^{\alpha_C^{min}}\) with \(\alpha_C^{min} \approx 0.050\)<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Kaplan et al. estimate training compute as \(C \approx 6NBS\), where \(B\) is the batch size and \(S\) the number of steps<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+For a fixed compute budget Kaplan et al. find \(N_{opt} \propto C^{0.73}\), so most extra compute should go to model size, and compute-efficient training stops well before convergence<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Hoffmann et al. (Chinchilla) train over 400 models from 70 million to over 16 billion parameters on 5 to 500 billion tokens, and find that model size and training tokens should be scaled equally: for every doubling of model size the number of tokens should also double<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Their first approach gives exponents \(a = 0.50\) for \(N_{opt} \propto C^a\) and \(b = 0.50\) for \(D_{opt} \propto C^b\), close to the values from the other two approaches<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Hoffmann et al. attribute the disagreement with Kaplan et al. to the fixed token count and learning-rate schedule that Kaplan et al. used across all models<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Both papers agree that large models should not be trained to their lowest loss for a given budget, but they disagree on how compute should be split between parameters and tokens; both sets of exponents are empirical fits, not proofs.
+Equal scaling with \(C \approx 6ND\) implies a rule of thumb of about 20 tokens per parameter.</p>
+<p>Worked example: take a budget of \(C = 6\times10^{23}\) FLOPs.
+With \(D = 20N\) and \(C = 6ND\) we get \(C = 120N^2\), so \(N = \sqrt{C/120} = \sqrt{5\times10^{21}} \approx 7\times10^{10}\), about 70 billion parameters, trained on \(D = 20N \approx 1.4\times10^{12}\) tokens.
+This matches the 70B-parameter Chinchilla model trained on 1.4T tokens, which the paper trained as a test of its predicted optimal size for the Gopher budget, at the upper end of a predicted range of 40 to 70 billion parameters<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Hyperparameters tuned on a small model often do not carry over to a large one under the standard parametrization, where the optimal learning rate shifts with width<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Yang et al. show that the Maximal Update Parametrization (µP) keeps the optimal learning rate stable as width changes, because each layer is updated by an amount of the same order regardless of width<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+This allows zero-shot transfer: tune a small proxy model, then copy the hyperparameters to the large target model without tuning it<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The authors transfer from a 13M-parameter proxy to BERT-large (350M parameters) and from a 40M-parameter proxy to the 6.7B GPT-3 model, and report results that beat published numbers, at a tuning cost near one BERT-large pretraining or 7% of GPT-3's pretraining cost<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+That µP has a well-defined infinite-width limit, and is the unique parametrization allowing width transfer, rests on earlier theory and the authors' argument rather than being proven here<sup id="fnref5:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The authors report that transfer also holds across depth, batch size and sequence length, but these are validated only empirically, and regularization such as dropout is not transferred<sup id="fnref6:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<h2>Failures, silent data corruption, checkpointing and restarting</h2>
+<p>A job that uses many GPUs stops whenever one of its nodes fails, so large jobs are the most exposed to failures<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+In RSC-1 and RSC-2, two Meta research clusters that Kokolis et al. studied, jobs of 4,000 GPUs or more were under 1% of all jobs yet used 12% of GPU resources<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The measured cluster failure rates were 6.50 failures per thousand node-days for RSC-1 and 2.34 for RSC-2<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Many hardware failures were never attributed to a cause, and the most common attributed ones came from the backend network, the filesystem and GPUs<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The mean time to failure (MTTF) is the measured system time divided by the number of failures<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>The authors model a job's MTTF as \(\mathrm{MTTF} = (N_{\text{nodes}}\, r_f)^{-1}\), where \(N_{\text{nodes}}\) is the number of nodes in the job and \(r_f\) is the cluster failure rate per node-day<sup id="fnref6:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Because \(r_f\) is a fleet-wide average applied to every node of the job, the MTTF shrinks in proportion to the number of nodes.
+For a 16,000-GPU job, which is 2,000 servers of 8 GPUs, at \(r_f = 6.50 \times 10^{-3}\) failures per node-day, the formula gives \(1/(2000 \times 0.0065) \approx 0.077\) days, or about 1.8 hours.
+The authors project the MTTF for 16,384-GPU jobs to be 1.8 hours, so this figure is a projection, not an MTTF measured on a job of that size<sup id="fnref7:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>In a 54-day snapshot of Llama 3 405B pretraining on 16,000 GPUs there were 466 job interruptions, 47 planned and 419 unexpected, and about 78% of the unexpected ones were attributed to confirmed or suspected hardware issues<sup id="fnref9:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Spread over the 54 days, the 419 unexpected interruptions are roughly one every three hours.
+OPT-175B was also trained with many manual restarts after failures and hardware problems<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</p>
+<p>Silent data corruption (SDC) is a wrong result that the hardware does not report: a CPU may return 5 for 2 times 3 under certain microarchitectural conditions, with no entry in any system or error log<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Facebook began investigating SDCs in 2018 and found hundreds of CPUs with real silent corruption across its fleet<sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+In one case, a Spark decompression job got a size of 0 for a non-empty file, so files went missing; the host had clean logs, and the fault was traced to one core and then to a faulty instruction in the math.pow call<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+For training, a faulty core can put wrong numbers into gradients or activations with no error signal, so the corruption enters the model unnoticed.</p>
+<p>A checkpoint holds the weights of the parameters and the optimizer states, which together let training resume after a failure<sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Adam-style optimizers store extra values per parameter, so the optimizer state is a large part of the checkpoint<sup id="fnref:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Let \(w\) be the seconds a checkpoint takes to write, \(M\) the job's MTTF, and \(\Delta t\) the seconds of training between saves.
+A failure loses on average \(\Delta t/2\) of work, and each save costs \(w\), so the wasted fraction is roughly \(w/\Delta t + \Delta t/(2M)\).
+Setting the derivative of this expression with respect to \(\Delta t\) to zero, \(-w/\Delta t^2 + 1/(2M) = 0\), gives \(\Delta t^2 = 2wM\), so the optimum is \(\Delta t^* = \sqrt{2wM}\), the Young/Daly interval.
+The authors give this interval as a classic result under limiting assumptions, and state it as an approximation<sup id="fnref8:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+For the 16,000-GPU job with \(w = 5\) minutes and \(M = 1.8\) hours (108 minutes), the optimum is \(\sqrt{2 \times 5 \times 108} \approx 33\) minutes.</p>
+<p>DataStates-LLM copies parameters and optimizer state from GPU to host memory during the forward and backward passes, when they are unchanged, and flushes them to storage in the background<sup id="fnref2:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Its authors report up to 48 times faster checkpointing and 2.2 times faster end-to-end training on up to 180 GPUs, measured on their own system<sup id="fnref3:15"><a class="footnote-ref" href="#fn:15">15</a></sup>.
+Gemini keeps checkpoints in CPU memory on the GPU machines, and its authors claim this cuts checkpoint and retrieval time by more than 100 times and allows a checkpoint every iteration on 100-billion-parameter models without throughput loss<sup id="fnref2:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+FFTrainer moves checkpoint and data traffic over network links only when they are idle, and its authors report recovery cut from about 1,000 seconds to 29 seconds on a 128-GPU cluster<sup id="fnref:16"><a class="footnote-ref" href="#fn:16">16</a></sup>.
+These recovery and overlap figures are the authors' design results, not measurements on production-scale jobs.</p>
+<p>Restart begins with health checks: the cluster runs periodic checks, about every five minutes, on each node, and a failed high-severity check removes the node and reschedules its jobs<sup id="fnref9:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The job is requeued with the same Job ID, and the application itself must implement checkpoint and resume logic<sup id="fnref10:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<h2>Watching a run: loss curves, gradient norms, evaluations, and when to act</h2>
+<p>Watching a run means reading a few signals and deciding whether to wait, intervene or stop.
+Operators watch the training loss and the gradient norm, which is the size of the gradient vector taken over all parameters.
+For the largest PaLM model, loss spikes occurred roughly 20 times during training, even though gradient clipping was enabled<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The spikes occurred at highly irregular intervals, sometimes late into training, and were not observed when training the smaller models<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Gradient clipping was applied with a global norm threshold of 1.0 for all PaLM models<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The team restarted from a checkpoint about 100 steps before each spike and skipped roughly 200 to 500 data batches, and the loss did not spike again at the same point<sup id="fnref11:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Replaying the surrounding batches from an earlier checkpoint produced no spike, so the authors concluded that spikes arise from specific batches combined with a particular parameter state rather than from bad data per se<sup id="fnref12:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+This explanation is the authors' hypothesis from their ablations, not a proven cause.</p>
+<p>Validation loss, periodic evaluations, throughput and node health are the other signals.
+OPT-175B's validation perplexity was plotted against iterations, and its mid-flight learning-rate changes had clear effects on it<sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Hardware failures forced OPT-175B into at least 35 manual restarts and the cycling of over 100 hosts over two months, and during each manual restart diagnostics were run to detect problematic nodes<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+When the loss diverged, OPT's team lowered the learning rate and restarted from an earlier checkpoint, and the job recovered<sup id="fnref4:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Switch Transformer addressed instability through numerics and initialization, casting only the router computation to float32 for near bfloat16 speed with stable training<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+DeepSeek-V3 reports that it met no irrecoverable loss spikes and did not roll back during pre-training on 14.8 trillion tokens<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>If the loss returns to its trend within a few steps, waiting is reasonable, since one spike does not by itself mean the run is lost.
+If the loss stays high or diverges, the reported response is to roll back to a healthy checkpoint and lower the learning rate, as OPT did<sup id="fnref5:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+If spikes recur on the same data, PaLM's practice of skipping the surrounding batches is the reported remedy<sup id="fnref13:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+For stopping, Kaplan et al. find that, for a fixed compute budget, the best use of compute is to train very large models and stop significantly before convergence<sup id="fnref8:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.</p>
+<h2>What a run costs in time, money and energy</h2>
+<p>The cost of a run follows from its compute, and compute follows from a simple estimate.
+Here \(N\) is the number of parameters and \(D\) the number of training tokens, and a GPU-hour is one GPU running for one hour.
+Training a dense model on \(D\) tokens takes about \(6ND\) floating-point operations, because each token costs about \(2N\) operations in the forward pass and \(4N\) in the backward pass<sup id="fnref14:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Llama 3 405B was pre-trained on 15.6T tokens and used \(3.8\times10^{25}\) FLOPs in total<sup id="fnref10:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>$$
+t_{\text{train}} = \frac{6ND}{G \cdot P \cdot \mathrm{MFU}}
+$$</p>
+<p>Here \(G\) is the number of accelerators, \(P\) the peak rate per accelerator, MFU the model FLOPs utilization (the fraction of peak arithmetic rate that useful model FLOPs achieve), and \(t_{\text{train}}\) the training time in seconds.
+The symbol \(t_{\text{train}}\) is used so that \(T\) keeps its meaning of throughput in tokens per second from the section on speed.
+Model FLOPs divided by hardware FLOPs utilization (HFU) would not give a valid duration, because recomputation adds operations that the hardware performs in the same elapsed time, so the elapsed time is the same whether it is computed from model FLOPs and MFU or from hardware FLOPs and HFU.
+For Llama 3 405B on 16,000 GPUs, assume an MFU of 40% and a peak of 989 TFLOP/s per GPU; these are assumptions of this section, not figures from the source.
+The run then takes about \(3.8\times10^{25} / (1.6\times10^4 \times 9.89\times10^{14} \times 0.4) \approx 6\times10^{6}\) seconds, or about 70 days, which is about 27 million GPU-hours.
+For PaLM 540B, \(N = 540\)B and \(D = 780\)B tokens, so the formula gives about \(2.5\times10^{24}\) FLOPs<sup id="fnref15:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+PaLM 540B was trained on 6144 TPU v4 chips across two pods, with a model FLOPs utilization of 46.2% and a hardware FLOPs utilization of 57.8%<sup id="fnref16:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Assuming a peak of 275 TFLOP/s per TPU v4 chip, which is an assumption of this section, the run takes about \(3.2\times10^{6}\) seconds, about 37 days and 5.5 million chip-hours, using the MFU of 0.462.
+For OPT-175B, the report gives 992 80GB A100 GPUs at up to 147 TFLOP/s per GPU, and it does not state a total training time in GPU-hours<sup id="fnref6:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+The OPT logbook records at least 35 manual restarts over two months, and the authors estimate 70 or more automatic restarts due to hardware failures<sup id="fnref7:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+DeepSeek-V3 reports 2.788M H800 GPU hours for its full training, and it assumes a rental price of $2 per GPU hour, a total of $5.576M<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+That cost excludes prior research and ablation experiments<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+At an assumed price of $2 per GPU-hour, which is an assumption of this section, the Llama 3 estimate of about 27 million GPU-hours costs about $54 million.
+Energy is estimated as hours to train times the number of processors times the average power per processor times the datacenter's power usage effectiveness (PUE), and carbon is that energy times the grid's kilograms of CO2e per kWh<sup id="fnref:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Location and energy mix can change the carbon footprint by roughly 5X to 10X<sup id="fnref2:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Sparsely activated models can consume less than one-tenth of the energy of large dense models, and the sparse GShard model needed about 45X fewer processor years than dense GPT-3<sup id="fnref3:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+GPT-3 training is estimated at 1287 MWh and 552 tCO2e<sup id="fnref4:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+These are estimates, since datacenter, hardware and energy-mix details are often unreported<sup id="fnref5:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Many attempts before the final run are not in its cost, so the final run understates the total<sup id="fnref6:17"><a class="footnote-ref" href="#fn:17">17</a></sup>.
+Failures add lost time on top of the ideal estimate, so a realistic budget should add a margin for restarts, failed runs and tuning.</p>
+<h2>Summary and questions to check understanding</h2>
+<p>A training step runs a forward pass and a backward pass and then updates the parameters, and the forms of parallelism split that work across devices<sup id="fnref24:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Tensor parallelism splits matrix multiplications inside a layer and needs all-reduce communication, which is why it stays inside a multi-GPU server, where links are faster than those between servers<sup id="fnref25:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+With \(p\) pipeline stages and \(m\) microbatches, the pipeline bubble is a fraction \((p-1)/m\) of ideal time<sup id="fnref26:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The degrees of the three forms must satisfy \(p \cdot t \cdot d = n\) for \(n\) GPUs, where \(p\), \(t\) and \(d\) are the pipeline, tensor and data-parallel sizes<sup id="fnref27:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Training compute is estimated as \(C \approx 6ND\), where \(N\) is the number of parameters and \(D\) the number of training tokens<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+MFU (model FLOPs utilization) is the ratio of observed throughput in tokens per second to the theoretical maximum throughput of a system operating at peak FLOPs<sup id="fnref17:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+GPU-hours follow from \(C\) divided by the peak FLOPs per GPU times MFU; the money needs a price per GPU-hour that you must assume yourself.</p>
+<p>For a compute budget, Chinchilla finds that parameters and tokens should be scaled equally: for every doubling of model size the number of training tokens should also be doubled<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Mean time to failure of a job shrinks as the number of GPUs grows, because component failure rates add up<sup id="fnref11:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<ul>
+<li>How many bytes of memory per parameter does Adam need in the ZeRO analysis, and what are they?</li>
+<li>Why does tensor parallelism stay within one server?</li>
+<li>How is MFU computed from tokens per second and peak FLOPs?</li>
+<li>Why does the failure interval shrink as the cluster grows?</li>
+<li>How do you pick model size for a fixed compute budget?</li>
+<li>When should a run roll back?</li>
+<li>How do you estimate the GPU-hours of a run?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Rajbhandari, S., Rasley, J., Ruwase, O., He, Y. (2019). <em>ZeRO: Memory Optimizations Toward Training Trillion Parameter Models</em>. arXiv preprint 1910.02054. Cited at pages 1, 2, 7, 8, 10, 11, 13, 14.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Korthikanti, V., Casper, J., Lym, S., McAfee, L., Andersch, M., Shoeybi, M., Catanzaro, B. (2022). <em>Reducing Activation Recomputation in Large Transformer Models</em>. arXiv preprint 2205.05198. Cited at pages 1, 4, 6, 7, 8, 9, 11.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Narayanan, D., Shoeybi, M., Casper, J., LeGresley, P., Patwary, M., Korthikanti, V. A., Vainbrand, D., Kashinkunti, P., Bernauer, J., Catanzaro, B., et al. (2021). <em>Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM</em>. arXiv preprint 2104.04473. Cited at pages 1, 2, 5, 9, 10, 11, 12.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref29:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Fedus, W., Zoph, B., Shazeer, N. (2021). <em>Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity</em>. arXiv preprint 2101.03961. Cited at pages 4, 5, 6, 7, 10, 21, 22.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Chowdhery, A., Narang, S., Devlin, J., Bosma, M., Mishra, G., Roberts, A., Barham, P., Chung, H. W., Sutton, C., Gehrmann, S., et al. (2022). <em>PaLM: Scaling Language Modeling with Pathways</em>. arXiv preprint 2204.02311. Cited at pages 1, 2, 3, 8, 10, 11.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Grattafiori, A., Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A., Letman, A., Mathur, A., Schelten, A., Vaughan, A., et al. (2024). <em>The Llama 3 Herd of Models</em>. arXiv preprint 2407.21783. Cited at pages 8, 10, 12, 14.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>DeepSeek-AI, Liu, A., Feng, B., Xue, B., Wang, B., Wu, B., Lu, C., Zhao, C., Deng, C., Zhang, C., et al. (2024). <em>DeepSeek-V3 Technical Report</em>. arXiv preprint 2412.19437. Cited at pages 1, 4, 9.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Kaplan, J., McCandlish, S., Henighan, T., Brown, T. B., Chess, B., Child, R., Gray, S., Radford, A., Wu, J., Amodei, D. (2020). <em>Scaling Laws for Neural Language Models</em>. arXiv preprint 2001.08361. Cited at pages 1, 4, 13.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Hoffmann, J., Borgeaud, S., Mensch, A., Buchatskaya, E., Cai, T., Rutherford, E., Casas, D. d. L., Hendricks, L. A., Welbl, J., Clark, A., et al. (2022). <em>Training Compute-Optimal Large Language Models</em>. arXiv preprint 2203.15556. Cited at pages 1, 2, 5, 9.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Yang, G., Hu, E. J., Babuschkin, I., Sidor, S., Liu, X., Farhi, D., Ryder, N., Pachocki, J., Chen, W., Gao, J. (2022). <em>Tensor Programs V: Tuning Large Neural Networks via Zero-Shot Hyperparameter Transfer</em>. arXiv preprint 2203.03466. Cited at pages 1, 2, 4.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>Kokolis, A., Kuchnik, M., Hoffman, J., Kumar, A., Malani, P., Ma, F., DeVito, Z., Sengupta, S., Saladi, K., Wu, C. (2024). <em>Revisiting Reliability in Large-Scale Machine Learning Research Clusters</em>. arXiv preprint 2410.21680.&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>Zhang, S., Roller, S., Goyal, N., Artetxe, M., Chen, M., Chen, S., Dewan, C., Diab, M., Li, X., Lin, X. V., et al. (2022). <em>OPT: Open Pre-trained Transformer Language Models</em>. arXiv preprint 2205.01068. Cited at page 3.&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>Dixit, H. D., Pendharkar, S., Beadon, M., Mason, C., Chakravarthy, T., Muthiah, B., Sankar, S. (2021). <em>Silent Data Corruptions at Scale</em>. arXiv preprint 2102.11245.&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>csweb.rice.edu (n.d.). <a href="https://csweb.rice.edu/news/rice-cs-and-amazon-researchers-reveal-gemini-sosp-germany"><em>Rice CS and Amazon researchers reveal GEMINI at SOSP in Germany</em></a>. csweb.rice.edu (institutional).&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+<li id="fn:15">
+<p>Maurya, A., Underwood, R., Rafique, M. M., Cappello, F., Nicolae, B. (2024). <a href="https://doi.org/10.1145/3625549.3658685"><em>DataStates-LLM: Lazy Asynchronous Checkpointing for Large Language Models</em></a>. ACM International Symposium on High-Performance Parallel and Distributed Computing (HPDC).&#160;<a class="footnote-backref" href="#fnref:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:15" title="Jump back to footnote 15 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:15" title="Jump back to footnote 15 in the text">&#8617;</a></p>
+</li>
+<li id="fn:16">
+<p>Zhao, B., Wang, Y., Liu, C., Pan, J., Yang, G., Liu, R., Zhang, T., Luo, K., Xu, W. (2025). <em>FFTrainer: Fast Failover in Large-Language Model Training with Almost-Free State Management</em>. arXiv.&#160;<a class="footnote-backref" href="#fnref:16" title="Jump back to footnote 16 in the text">&#8617;</a></p>
+</li>
+<li id="fn:17">
+<p>Patterson, D., Gonzalez, J., Le, Q., Liang, C., Munguia, L., Rothchild, D., So, D., Texier, M., Dean, J. (2021). <em>Carbon Emissions and Large Neural Network Training</em>. arXiv preprint 2104.10350.&#160;<a class="footnote-backref" href="#fnref:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:17" title="Jump back to footnote 17 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:17" title="Jump back to footnote 17 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>

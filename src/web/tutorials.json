@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/training-large-models.html",
+  "title": "How a Large Language Model Is Trained: Parallelism, Schedules, Failures and Cost",
+  "date": "2026-12-25",
+  "summary": "For an AI practitioner who builds with or fine-tunes language models and knows roughly what a transformer and gradient descent are, but has never run a training job on more than one machine: what one training step does and what has to fit in memory; splitting the work: data, tensor, pipeline and expert parallelism, and sharded states; combining the parallelisms in a real run; what limits speed: arithmetic, communication and utilization; comparing the main approaches side by side; batch size, learning-rate schedules, scaling laws and hyperparameter transfer; failures, silent data corruption, checkpointing and restarting; watching a run: loss curves, gradient norms, evaluations, and when to act; what a run costs in time, money and energy; from 17 sources, every cited statement checked (86% of a sampled audit fully supported).",
+  "chapter": 77
+ },
+ {
   "href": "/static/agentswarm/numerical-computing.html",
   "title": "Numerical Computing for Large Models: Speed, Accuracy and Stability",
   "date": "2026-12-25",
