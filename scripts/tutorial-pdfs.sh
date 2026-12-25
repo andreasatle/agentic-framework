@@ -4,10 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../src/web/static/agentswarm"
 chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+# on screen a wide table scrolls sideways; on paper its last columns were cut off, so it is fitted to the page
+print='<style>@media print{table{display:table;width:100%;font-size:.7rem;overflow:visible}th,td{padding:.25rem .3rem;overflow-wrap:break-word}thead{display:table-header-group}tr{break-inside:avoid}}</style>'
+copy=".print-copy.html"  # beside the page, so its links and styles still resolve
+trap 'rm -f "$copy"' EXIT
 for page in *.html; do
   pdf="${page%.html}.pdf"
   if [ -f "$pdf" ] && [ "$pdf" -nt "$page" ]; then continue; fi
+  { cat "$page"; echo "$print"; } > "$copy"
   "$chrome" --headless=new --disable-gpu --no-pdf-header-footer --virtual-time-budget=15000 \
-    --print-to-pdf="$PWD/$pdf" "file://$PWD/$page" 2>/dev/null
+    --print-to-pdf="$PWD/$pdf" "file://$PWD/$copy" 2>/dev/null
   echo "[pdf] $pdf"
 done
