@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/self-driving-future.html",
+  "title": "When Cars Drive Themselves: What Could Change in the Next 10 to 20 Years",
+  "date": "2026-12-26",
+  "summary": "For a curious general reader, no background in AI or traffic engineering: the one question that organises everything: what share of cars drive themselves?; how fast could it happen? Forecasts, fleet turnover and the record of earlier promises; safety on real roads: which crashes disappear, which remain, which are new; how do we know a driverless car is safe enough? Statistics, simulation and what changes with share; traffic flow: stop-and-go waves and road capacity, and what share each needs; cars that talk to each other and learn from shared data; who gains mobility: older people, disabled people and places with poor transit; cities, parking and robotaxis compared with owning a car; freight, driving jobs, insurance and the cost of a trip; what could go wrong (1): more travel from cheap trips and empty cars, and energy use; what could go wrong (2): hacking and one failure shared by a whole fleet; the three thresholds side by side: a few percent, about half, nearly all; comparing the main approaches side by side; three scenarios for 2036 and 2046, and the signs to watch; from 30 sources, every cited statement checked (91% of a sampled audit fully supported).",
+  "topic": "practice"
+ },
+ {
   "href": "/static/agentswarm/self-driving-cars.html",
   "title": "How Self-Driving Cars Work: Models, Safety and the Road to Scale",
   "date": "2026-12-26",
