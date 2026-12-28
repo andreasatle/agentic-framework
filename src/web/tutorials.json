@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/checkpointing.html",
+  "title": "Checkpointing: Trading Computation for Memory When Computing Gradients",
+  "date": "2026-12-28",
+  "summary": "For Someone in applied mathematics or numerical computing, who is at home with linear algebra, gradients and differential equations, but does not necessarily know machine learning. They want to understand how checkpointing works, what it costs and when to use it.: the problem: why the backward pass needs the forward values; backpropagation and the adjoint method as one computation, and where checkpointing is used; the simple version: a checkpoint every square root of n steps; the optimal version: Griewank's binomial schedule and revolve; checkpointing in neural networks: blocks and selective recomputation; in practice today: libraries, time cost, large models and QLoRA; comparing the approaches side by side; when not to use checkpointing, and the alternatives; from 14 sources, every cited statement checked (96% of a sampled audit fully supported).",
+  "topic": "mathematics"
+ },
+ {
   "href": "/static/agentswarm/self-driving-future.html",
   "title": "When Cars Drive Themselves: What Could Change in the Next 10 to 20 Years",
   "date": "2026-12-26",

@@ -1,0 +1,331 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Checkpointing: Trading Computation for Memory When Computing Gradients</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Checkpointing: Trading Computation for Memory When Computing Gradients</h1>
+<p class="note">Written by AgentSwarm on 28 December 2026 for Someone in applied mathematics or numerical computing, who is at home with linear algebra, gradients and differential equations, but does not necessarily know machine learning. They want to understand how checkpointing works, what it costs and when to use it., from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 96% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>The problem: why the backward pass needs the forward values</h2>
+<p>Consider a computation carried out as a chain of \(n\) steps, \(x_{k+1}=F_k(x_k)\) for \(k=0,\dots,n-1\), where \(x_0\) is the input and the output is a scalar \(y=\ell(x_n)\), with \(\ell\) a scalar function of the final state \(x_n\).
+Write \(J_k = \partial F_k(x_k)/\partial x_k\) for the Jacobian of step \(k\), a matrix whose entry in row \(i\) and column \(j\) is the derivative of the \(i\)-th component of \(F_k\) with respect to the \(j\)-th component of \(x_k\).
+Define the adjoint of the state as \(\bar x_k = \partial y/\partial x_k\), a column vector with one entry per component of \(x_k\), so that \(\bar x_n = \nabla \ell(x_n)\).
+By the chain rule, \(\partial y/\partial x_k = (\partial y/\partial x_{k+1})(\partial F_k(x_k)/\partial x_k)\), which in index form reads \(\bar x_{k,j} = \sum_i \bar x_{k+1,i}\, (J_k)_{ij}\)<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In vector form this is the recurrence \(\bar x_k = J_k^\top \bar x_{k+1}\), so the adjoint is carried backwards from the output, and unrolling it gives \(\nabla_{x_0} y = J_0^\top J_1^\top \cdots J_{n-1}^\top \nabla \ell(x_n)\).
+Each backward step therefore needs the local Jacobian \(J_k\), which depends on the state \(x_k\) of the matching forward step, so the adjoint must meet the stored states in reverse order<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Reverse mode is therefore a generalised backpropagation: in a first phase the function is run forward and intermediate values are recorded, and in a second phase adjoints are propagated from the output to the inputs<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The time cost is small: for a function \(f:\mathbb{R}^n\to\mathbb{R}^m\) the reverse mode computes the Jacobian in \(m\,c\,\mathrm{ops}(f)\) operations, where \(\mathrm{ops}(f)\) is the operation count of \(f\) and \(c\) is typically between 2 and 3<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The memory is the obstacle, since the storage requirement of reverse mode grows, in the worst case, in proportion to the number of operations in the evaluated function<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+If every state \(x_k\) is stored, the storage is \(n\,s\) numbers, where \(s\) is the state size, so memory grows linearly with the number of steps.
+As a concrete case, take \(n = 10{,}000\) steps and a state of \(s = 10^6\) double-precision numbers of 8 bytes each; one state then takes 8 MB, and the \(n\) stored states take about 80 GB, which exceeds the memory of a typical workstation.
+Forward mode needs no stored history, because each tangent is computed alongside its primal value, but the full gradient of a function \(\mathbb{R}^n \to \mathbb{R}\) takes \(n\) forward passes, while reverse mode takes one<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+In neural networks the stored states are called activations, meaning the intermediate outputs of each layer, where a layer is one stage of the network that transforms its input.
+A mini-batch is the group of examples processed together in one step.
+For a transformer, a network built from stacked blocks that process sequences, the activations scale with batch size, sequence length and layer count<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+At long sequence lengths activations, not weights, are often the dominant memory cost<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Chen et al. observe that the cost of storing feature maps and their gradients scales linearly with the depth of the network, so the depth that can be explored is limited by the memory of the device, usually a GPU<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The limit in this setting is memory rather than time, because the stored activations must fit in GPU memory<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Checkpointing, the subject of the rest of this tutorial, exchanges some of this memory for recomputation of the forward states.</p>
+<h2>Backpropagation and the adjoint method as one computation, and where checkpointing is used</h2>
+<p>The adjoint equations are often described as counterintuitive, since they run backwards in time, but this follows from nothing more than transposition<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Take a linear system with a lower-triangular matrix, in which the value at node 1 depends on node 0 but not on node 2, so information flows left to right<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+The adjoint of a linear operator is its transpose, which is upper-triangular, so the adjoint propagates information from right to left, from later times to earlier ones<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>Write a time-stepping scheme as \(u_{n+1}=\mathcal{N}(u_n)\), where \(\mathcal{N}\) advances the state one step and \(u_n\) is the state at step \(n\).
+The discrete adjoint of a scalar functional \(\psi(u_N)\) of the final state is found by solving \(\lambda_n=\left(\frac{d\mathcal{N}}{du}(u_n)\right)^T\lambda_{n+1}\) for \(n=N-1,\dots,0\), starting from \(\lambda_N=\left(\frac{d\psi}{du}(u_N)\right)^T\), where \(\lambda_n\) is the adjoint variable at step \(n\)<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The adjoint variable carries the derivative information backwards in time, and each adjoint step uses the transposed Jacobian of the forward step at the same state \(u_n\), which is why the forward values are needed in reverse order<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The reverse mode is the same idea applied to a program: each intermediate variable \(u_i\) is computed as \(u_i=\phi_i(v_i)\), where \(v_i\) collects the variables \(u_j\) on which \(\phi_i\) depends directly, and \(i\succ j\) means that \(u_i\) depends directly on \(u_j\)<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Its adjoint \(\bar u_j\) is the sum over the successors \(i\succ j\) of the adjoints \(\bar u_i\) weighted by the partials \(d_{ij}=\partial\phi_i/\partial u_j\), so \(\bar u_j=\sum_{i\succ j}\bar u_i\,d_{ij}\)<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Backpropagation is this computation applied to a neural network, and Baydin et al. describe it as a specialised counterpart of automatic differentiation whose reverse mode generalises the backpropagation idea<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+For a scalar output the gradient costs at most a small constant multiple of the function, independent of the number of inputs \(n\)<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The following is background, flagged as history rather than as a result of this section.
+Griewank reports that the reverse mode was reinvented several times, including by Linnainmaa, Ostrowski, and Hachtel et al., the last of whom used the costate equation for circuit optimisation<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Griewank also notes that Hachtel et al. saw a close connection between the reverse mode of discrete evaluation procedures and continuous adjoints of differential equations<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+For time-dependent problems the gradient of a final-time functional with respect to the initial state is given by the backward adjoint evolution, which Griewank says has been understood since Pontryagin<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Griewank describes the reverse mode as a discrete analogue of the extremum principle going back to Pontryagin, a historical remark rather than a result derived here<sup id="fnref7:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<ul>
+<li>Weather and ocean models: one of the earliest uses of the reverse mode was data assimilation in weather forecasting and oceanography<sup id="fnref8:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</li>
+<li>Optimal control: Baydin et al. list optimal control among the fields where automatic differentiation has been applied<sup id="fnref8:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+<li>Seismic imaging, named only: Kukreja et al. use adjoint-based gradients in this setting<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</li>
+<li>PDE-constrained optimization and inverse problems: Zhang and Constantinescu state that adjoint computation is a key component of these problems<sup id="fnref24:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+<li>Neural networks: Zhang and Constantinescu state that adjoint computation has been used for training neural networks, where it is called backpropagation<sup id="fnref25:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</li>
+</ul>
+<p>Definition: the reverse mode and the discrete adjoint are the same transposed computation, as shown above.
+Reported use: the application areas listed above are reported by the cited sources, and this section does not claim them as results.
+Checkpointing enters because the adjoint needs the forward states in reverse order, and storing them all is the memory cost that the later sections address<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>The simple version: a checkpoint every square root of n steps</h2>
+<p>Write the scheme for a chain of \(n\) steps, where each stored state is one unit of memory.
+Divide the chain into equal segments and retain only their outputs<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Chen et al. describe the same idea for a linear chain of layers: the network is divided into segments, the algorithm remembers only the output of each segment, and the dropped results are recomputed at the segment level during back-propagation<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Peak memory is therefore the stored segment outputs plus the states needed to backpropagate through one segment, which with segment length \(s\) gives about \(M(s) \approx n/s + s\) units<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Chen et al. choose \(\sqrt{n}\) equal segments, giving \(O(\sqrt{n})\) memory<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Each segment of length \(s\) is rerun forward exactly once during the backward pass, so the reruns total \(n\) steps, which is one extra forward pass and not \(n\) passes<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Chen et al. state that the backward operation is nearly twice as time consuming as the forward one, so the scheme slows the computation down by only a small amount<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+They also state that the scheme only requires an additional forward pass during training<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Our own sum of these two statements gives about 3 forward-pass units for ordinary training (one forward pass plus a backward pass of about twice its cost) and about 4 with the extra forward pass; the paper does not state this total.
+Their experiments report about 30 percent additional running time compared with normal training<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>The method reduces peak memory because only one segment's states are alive at a time, while the checkpoints are few, so memory is no longer proportional to \(n\)<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The limit that remains is that the number of checkpoints still grows with \(n\), so memory is sublinear but not constant in \(n\)<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Chen et al. also describe a recursive variant in which each segment is itself split by the same strategy, with \(k\) stored results per level and a segment length that shrinks by a factor of \(k+1\) at each level<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Their recursion gives memory \(g(n) = k\log_{k+1}(n)\), and for \(k = 1\) this is \(g(n) = \log_2 n\), so memory is \(O(\log n)\)<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The authors state that this extreme case can be reached with as little as \(O(n\log n)\) extra forward cost, and they note that it may not be used commonly for that reason<sup id="fnref15:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+This recursive result is an analysis in the paper, not a measured result.
+In their experiments, the authors report that the memory of a 1,000-layer deep residual network fell from 48 GB to less than 7 GB on ImageNet problems<sup id="fnref16:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+That result is a measurement in their experiments, not a derivation.</p>
+<h2>The optimal version: Griewank's binomial schedule and revolve</h2>
+<p>Suppose a computation has \(n\) time steps, the state at each step can be kept in one of \(c\) checkpoint slots, and the goal is to choose which states to keep and which to recompute so that the number of recomputed forward steps is as small as possible<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup><sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The number of recomputations is the performance metric, under the assumption that every step costs the same and that copying a checkpoint is negligible<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+In this conventional problem each checkpoint holds the solution at one time step, for \(m\) time steps and \(s\) checkpoints<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+For a fixed number of time steps and constant step cost, a checkpointing scheme based on binomial coefficients yields, for a given number of checkpoints, the minimal number of time steps to be recomputed<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Zhang and Constantinescu state the minimal number of recomputations as \(p(m,s)=t\,m-\binom{s+t}{t-1}\), where \(t\) is the unique integer, called the repetition number, with \(\binom{s+t-1}{t-1}&lt;m\le\binom{s+t}{t}\)<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The result is proven optimal for the one-stage case, such as the Euler method<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>A worked example from Zhang and Constantinescu's Figure 1 is reversing 10 time steps with 3 checkpoints<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+During the forward run the states at steps 0, 4 and 7 are stored in the three checkpoints<sup id="fnref10:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The last step, 9 to 10, is reversed directly, because its solution and stage values are usually still in memory<sup id="fnref11:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+For the next backward step, 9 to 8, the state at step 7 is restored from the second checkpoint and two steps are computed again, and once the backward step 8 to 7 is done that checkpoint is discarded so its storage can be reused<sup id="fnref12:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Using the formula, \(\binom{4}{1}=4&lt;10\le\binom{5}{2}=10\), so \(t=2\) and \(p(10,3)=2\cdot 10-\binom{5}{1}=15\), which is the 15 recomputations the source counts for this schedule<sup id="fnref13:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The growth of this count is our own calculation from the same formula, not a result stated by the source.
+With 10 checkpoints, \(t=3\) is enough for \(\binom{13}{3}=286\) steps and \(t=4\) for \(\binom{14}{4}=1001\) steps, so 1,000 steps take \(4\cdot 1000-\binom{14}{3}=3636\) recomputed steps, while only 10 states are stored instead of 1,000<sup id="fnref14:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>The dolfin-adjoint documentation states that revolve achieves logarithmic growth of both space and time, and is provably optimal in the offline case<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Storing every state gives storage linear in the number of steps and no recomputation, while storing nothing gives quadratic time and constant space<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Revolve is a controller: each call returns one action, and the application carries it out<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The action advance runs part of the forward integration up to a target step, and takeshot stores the current state in a checkpoint<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The action restore copies a checkpoint back into the state, firstrun starts the adjoint computation after the target function is evaluated, and youturn asks for the next adjoint step<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Revolve is published as Algorithm 799 and is used by automatic differentiation tools such as ADOL-C, ADtool and Tapenade, and by dolfin-adjoint<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup><sup id="fnref15:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Kukreja et al. wrap Revolve in a Python library, pyRevolve, which needs a user-supplied checkpoint with save and load methods<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Multistage time-stepping schemes, such as Runge–Kutta methods, compute several stages within one time step, and the adjoint step needs those stage values<sup id="fnref16:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Zhang and Constantinescu demonstrate that the classical Revolve algorithm can become suboptimal when multistage time-stepping schemes such as Runge–Kutta methods are used<sup id="fnref17:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+They present two new algorithms, modified Revolve and CAMS, and CAMS is based on dynamic programming<sup id="fnref18:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+CAMS takes no more recomputations than Revolve or the modified Revolve, and it takes zero recomputations if there is sufficient memory<sup id="fnref19:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+In the example of 10 steps with 6 units, Revolve needs 12 recomputations, while CAMS needs 8 for a general two-stage scheme and 6 for a stiffly accurate one<sup id="fnref20:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The optimality of CAMS is proven under the stated recurrence, whereas the speedups are measured or estimated: the authors estimate about 1.6 times for 30 units and 300 steps, and state up to two times speedup over Revolve<sup id="fnref21:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On one supercomputer benchmark, the best modified Revolve ran about 2.2 times faster than Revolve for backward Euler and Crank–Nicolson, a measured result from one machine<sup id="fnref22:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<h2>Checkpointing in neural networks: blocks and selective recomputation</h2>
+<p>A layer is one stage of a neural network, a function that takes the previous stage's output and produces the next one.
+An activation is an intermediate result of the forward pass that backpropagation needs when the gradient reaches its layer.
+A mini-batch is the group of training examples processed together in one pass, and the micro-batch size \(b\) below is the number of examples processed at one time on a device.
+For a transformer, activations scale with batch size, sequence length and layer count<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The per-layer activation memory of a transformer, derived for the case where no model parallelism is applied, is given below<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Checkpointing per block stores only the input of each transformer block in the forward pass, so the block's temporary activations are discarded<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Neural networks seldom need the optimal schedule of the section on revolve, because a simulation may have many thousands of steps whose states do not all fit, so which few to keep matters.
+A network has only some tens of blocks, 42 say, and the input of each block is small beside the values computed inside it, so all 42 block inputs can be kept and every block is computed again just once.
+During the backward pass, when the gradient reaches a block, its forward computation is rerun from the stored input, the gradients are computed, and the temporary activations are freed<sup id="fnref5:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The cost is one extra forward pass for the checkpointed parts, and since the forward pass is about a third of a training step's compute, full recomputation adds roughly 30 to 35 percent to step time<sup id="fnref6:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+This 30 to 35 percent is a typical figure from a web source, not a guarantee.
+Korthikanti et al. measured 30 to 40 percent execution time overhead for full activation recomputation in their training runs<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Storing one tensor per block gives activation memory of \(2sbhL\) bytes, where \(s\) is the sequence length, \(b\) the micro-batch size, \(h\) the hidden dimension and \(L\) the number of layers, in 16-bit precision<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Selective recomputation asks which operations to recompute rather than whole blocks<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The attention operations (the \(QK^T\) product, softmax, softmax dropout and attention over values) have large inputs and therefore large activations, yet few floating-point operations per element<sup id="fnref5:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The policy is therefore to checkpoint and recompute only the attention part, and store everything else<sup id="fnref6:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>The per-layer memory is derived under the assumptions that activations are stored in 16-bit floats (2 bytes per element), except dropout masks (1 byte), and that small buffers are ignored<sup id="fnref7:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+With \(s\) the sequence length, \(b\) the micro-batch size, \(h\) the hidden dimension and \(a\) the number of attention heads, the activation memory per layer without model parallelism is the following<sup id="fnref8:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>$$
+M_{\text{layer}} = s\,b\,h\left(34 + 5\,\frac{a\,s}{h}\right)\ \text{bytes}
+$$</p>
+<p>Multiplying out, the second term is \(5as^2b\) bytes, and it comes from the attention-score tensors of the softmax, the softmax dropout mask and the attention-over-values dropout<sup id="fnref9:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The first term, \(34\,sbh\), is the rest of the layer, which the source calls the 34 term in its Equation 5<sup id="fnref10:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Once selective recomputation has removed the \(5as/h\) term, the source's Equation 6 gives total activation memory \(34\,sbhL/t\), where \(t\) is the tensor parallel size<sup id="fnref11:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+For GPT-3, with \(a=96\), \(s=2048\) and \(h=12288\), the term \(5as/h\) equals 80, and the authors report saving 70 percent of activation memory with a 2.7 percent FLOPs overhead<sup id="fnref12:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>The memory formulas above are derivations from the paper's accounting, and the experimental speedups are kept separate from them.
+On a 22B-parameter model with one layer, selective recomputation cut the backward overhead from 64 percent to 11 percent, and the combined forward and backward overhead from 39 percent to 7 percent<sup id="fnref13:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Across end-to-end training on NVIDIA A100 GPUs with model parallelism, the authors measured a throughput increase of 29.0 to 32.1 percent over full recomputation when sequence parallelism and selective recomputation are used together<sup id="fnref14:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Neural ODE training is a case where the adjoint and checkpointing meet, since the forward solve is time-stepping whose states must be stored or recomputed for the backward pass.</p>
+<h2>In practice today: libraries, time cost, large models and QLoRA</h2>
+<p>Most major training frameworks ship gradient checkpointing as a built-in feature<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+In PyTorch, torch.utils.checkpoint.checkpoint recomputes intermediate activations during backward, while checkpoint_sequential splits a sequential model into segments<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The documentation recommends passing use_reentrant=False explicitly, since the reentrant variant has more restrictions, such as needing an input with requires_grad=True<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Other libraries offer jax.checkpoint (alias jax.remat), tf.recompute_grad, the DeepSpeed activation checkpointing API, apply_activation_checkpointing for FSDP, and the checkpoint-activations setting of Megatron-LM<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.</p>
+<p>The PyTorch documentation gives caveats that matter for correctness<sup id="fnref3:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+By default checkpointing stashes and restores the random-number-generator (RNG) state, which keeps dropout identical to the non-checkpointed pass<sup id="fnref4:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+This stash-and-restore logic can incur a moderate performance cost, and preserve_rng_state=False omits it when identical random outputs are not required<sup id="fnref5:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+If checkpointed functions use randomness across several devices, the gradients may be incorrect, because only one device type's RNG state is saved<sup id="fnref6:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>The time cost is the main price of checkpointing: a typical web-source figure is roughly 30 to 35 percent extra step time for full recomputation, a number to treat as typical rather than guaranteed<sup id="fnref7:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Selective recomputation reduces this cost, and Korthikanti et al. report that their combined approach, sequence parallelism and selective activation recomputation together with tensor parallelism, reduces the recomputation overhead by over 90 percent and cuts activation memory by a factor of five in their experiments<sup id="fnref15:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+At long sequence lengths activations, not weights, are often the dominant memory cost<sup id="fnref8:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The PyTorch memory guide advises activation checkpointing when memory limits batch size or context length, while warning that training may slow down<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.</p>
+<p>QLoRA fine-tunes a pretrained model while keeping its pretrained weights frozen and stored in 4-bit precision<sup id="fnref:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Low-rank adapters (LoRA) are small trainable matrices added to the frozen weights, and gradients pass through the frozen weights to the adapter<sup id="fnref2:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Most of the memory footprint for LLM finetuning comes from activation gradients and not from the learned LoRA parameters<sup id="fnref3:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The authors report finetuning a 65-billion-parameter model on one 48 GB GPU, versus more than 780 GB for regular 16-bit finetuning<sup id="fnref4:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+Paged optimizers use NVIDIA unified memory to avoid gradient checkpointing memory spikes when processing mini-batches with long sequences<sup id="fnref5:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.
+The authors provide no hard measurements of paged optimizers, but their runtime analysis for 65-billion-parameter models on 48 GB GPUs with batch size 16 reports the same training speed as regular optimizers<sup id="fnref6:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.</p>
+<h2>Comparing the approaches side by side</h2>
+<p>Every approach here trades stored values for recomputation, but the sources measure different things, so the table separates analytic growth from reported experiments.
+Storing every intermediate result needs memory that grows linearly with the number of layers n<sup id="fnref17:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Memory growth</th>
+<th>Extra computation</th>
+<th>What is stored</th>
+<th>How general</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Store everything</td>
+<td>O(n)</td>
+<td>None</td>
+<td>Every state</td>
+<td>Any chain of steps</td>
+<td>Linear baseline<sup id="fnref24:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Checkpoint every √n steps</td>
+<td>O(√n)</td>
+<td>About one extra forward pass</td>
+<td>Checkpoints, then one segment</td>
+<td>Deep networks</td>
+<td>Analysis and experiments<sup id="fnref25:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Revolve (binomial)</td>
+<td>Set by checkpoint count</td>
+<td>Minimal for a given checkpoint count</td>
+<td>Checkpointed states</td>
+<td>One-stage time-stepping</td>
+<td>Proof for one-stage schemes<sup id="fnref26:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Multistage CAMS</td>
+<td>Set by checkpoint units</td>
+<td>Fewest recomputations among those compared</td>
+<td>States and stage values</td>
+<td>Multistage schemes</td>
+<td>Speedup up to 2x over Revolve, by experiment<sup id="fnref27:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>Block-wise checkpointing</td>
+<td>Block inputs plus one block at a time</td>
+<td>About one extra forward pass</td>
+<td>Block inputs</td>
+<td>Networks with block structure</td>
+<td>Documentation<sup id="fnref6:12"><a class="footnote-ref" href="#fn:12">12</a></sup></td>
+</tr>
+<tr>
+<td>Selective recomputation</td>
+<td>Reduced per-layer activation memory</td>
+<td>Small fraction of full recomputation</td>
+<td>Cheap-to-store values kept, large ones recomputed</td>
+<td>Transformer-specific</td>
+<td>Experiment<sup id="fnref19:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+<tr>
+<td>Gradient accumulation</td>
+<td>Set by batch size</td>
+<td>Extra steps, lower throughput</td>
+<td>Gradients summed over batches</td>
+<td>Any training loop</td>
+<td>Documentation<sup id="fnref7:12"><a class="footnote-ref" href="#fn:12">12</a></sup></td>
+</tr>
+<tr>
+<td>Offloading</td>
+<td>Moves values to CPU memory</td>
+<td>Transfer time</td>
+<td>Activations or optimizer states on CPU</td>
+<td>Needs CPU memory and bandwidth</td>
+<td>Documentation<sup id="fnref8:12"><a class="footnote-ref" href="#fn:12">12</a></sup></td>
+</tr>
+<tr>
+<td>Reversible networks</td>
+<td>Independent of depth</td>
+<td>About 33% more operations by the authors' count</td>
+<td>Only non-reversible layers</td>
+<td>Restricted architecture</td>
+<td>Experiment<sup id="fnref7:14"><a class="footnote-ref" href="#fn:14">14</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Revolve's optimality is proven for one-stage schemes, while CAMS's speedups over Revolve are shown by experiments<sup id="fnref23:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Selective recomputation, combined with sequence parallelism and tensor parallelism, reduces the execution time overhead from activation recomputation by over 90%<sup id="fnref16:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Rule of choice: store everything if the states fit; otherwise use block-wise checkpointing for networks, or revolve or CAMS for a chain of steps.
+Prefer gradient accumulation, offloading or a reversible architecture when the architecture allows it and the extra time is unacceptable.</p>
+<h2>When not to use checkpointing, and the alternatives</h2>
+<p>Checkpointing trades computation for memory, and the PyTorch tutorial advises enabling it only when memory is the constraint, because training can slow down quite a bit as a result<sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+When at least one sample fits on the GPU, gradient accumulation may train faster than checkpointing, which trades memory for speed<sup id="fnref3:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Its effect on time is therefore the decisive question: if the computation is already the bottleneck, the extra forward pass is a cost that buys nothing.
+Their experiments indicate that selective recomputation, combined with sequence and tensor parallelism, removes most of the recomputation overhead, reducing it by over 90 percent<sup id="fnref17:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Checkpointing is also unsafe when the recomputed operations are random, since with randomness on several devices the gradients may be incorrect<sup id="fnref7:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Preserving the RNG state so that dropout is reproduced has a moderate performance cost, which depends on the runtime of the checkpointed operations<sup id="fnref8:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.</p>
+<p>Gradient accumulation sets the total batch size to the batch size times the number of accumulation steps, so a batch of 1 with 32 accumulation steps gives an effective batch of 32<sup id="fnref4:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Activation offloading moves temporarily stored tensors to CPU memory and brings them back in the backward pass, trading GPU memory for transfer time<sup id="fnref5:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+Paged optimizers address the memory spikes that gradient checkpointing leaves behind when a mini-batch has a long sequence length, by letting NVIDIA unified memory page optimizer states out to CPU RAM when the GPU runs out of memory<sup id="fnref7:13"><a class="footnote-ref" href="#fn:13">13</a></sup>.</p>
+<p>The Reversible Residual Network (RevNet) makes each layer's activations reconstructible exactly from the next layer's, so most activations need not be stored<sup id="fnref:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Each block splits the channels into \(x_1, x_2\) and computes \(y_1 = x_1 + F(x_2)\) and \(y_2 = x_2 + G(y_1)\), which inverts as \(x_2 = y_2 - G(y_1)\) and \(x_1 = y_1 - F(x_2)\)<sup id="fnref2:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+Activation storage is therefore independent of depth, at the price of recomputing the residual functions, which the authors estimate at roughly 33 percent more operations than ordinary backpropagation<sup id="fnref3:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The architecture is restricted, since reversible blocks must have stride 1 and non-reversible layers still need their inputs stored<sup id="fnref4:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+In the authors' experiments on CIFAR-10, CIFAR-100 and ImageNet, RevNets never underperformed equally sized ResNets by more than 0.5 percent, a result shown experimentally rather than proven<sup id="fnref5:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.
+The authors also report that float32 reconstruction accumulates numerical error, which was noticeable but did not significantly affect final performance<sup id="fnref6:14"><a class="footnote-ref" href="#fn:14">14</a></sup>.</p>
+<h2>Summary and questions to check your understanding</h2>
+<p>Reversal needs forward states because the backward pass visits the steps in reverse order<sup id="fnref18:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Most gradient operators depend on forward intermediate results, so storing them takes memory of order \(O(n)\) in the number of steps \(n\)<sup id="fnref19:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Checkpoints trade memory for recomputation: segment outputs are kept, and dropped intermediates are recomputed from the closest recorded result during backpropagation<sup id="fnref20:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Splitting \(n\) steps into \(k\) equal segments gives memory of order \(n/k+k\), minimised at \(k=\sqrt{n}\), with roughly one additional forward pass<sup id="fnref21:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Revolve generates checkpointing schedules provably optimal with regard to a primary and a secondary criterion<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+In neural networks, full activation recomputation stores inputs to groups of layers and recomputes the other required activations<sup id="fnref18:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<ul>
+<li>Why does reversal need forward states, and how does memory scale with \(n\)?</li>
+<li>Derive the optimal segment length \(s\) and memory for \(n\) steps, using memory \(\approx n/s+s\)<sup id="fnref22:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Why is the extra forward work roughly one pass rather than \(n\) passes<sup id="fnref23:3"><a class="footnote-ref" href="#fn:3">3</a></sup>?</li>
+<li>What does revolve minimise, given \(c\) checkpoint slots and \(n\) steps?</li>
+<li>Why might recomputing attention internals pay off more than recomputing the whole block?</li>
+<li>What can go wrong with dropout under recomputation, and what does <code>preserve_rng_state</code> do<sup id="fnref9:11"><a class="footnote-ref" href="#fn:11">11</a></sup>?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Baydin, A. G., Pearlmutter, B. A., Radul, A. A., Siskind, J. M. (2015). <em>Automatic differentiation in machine learning: a survey</em>. arXiv preprint 1502.05767. Cited at pages 3, 10, 12, 13.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>CalibreOS (n.d.). <a href="https://www.calibreos.com/decoder/gradient-checkpointing"><em>What is Gradient checkpointing?</em></a>. calibreos.com (commercial).&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Chen, T., Xu, B., Zhang, C., Guestrin, C. (2016). <em>Training Deep Nets with Sublinear Memory Cost</em>. arXiv preprint 1604.06174. Cited at pages 1, 4, 5, 7, 8, 10.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>dolfin-adjoint.org (n.d.). <a href="http://www.dolfin-adjoint.org/en/release/documentation/maths/4-adjoint.html"><em>Properties of the adjoint equations</em></a>. dolfin-adjoint.org (official).&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Zhang, H., Constantinescu, E. (2021). <a href="https://arxiv.org/pdf/2106.13879"><em>Optimal Checkpointing for Adjoint Multistage Time-Stepping Schemes</em></a>. arxiv.org (scholarly). Cited at pages 1, 2, 3, 4, 5, 12, 13, 19, 22.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Griewank, A. (2012). <a href="https://ems.press/content/book-chapter-files/27379"><em>Who Invented the Reverse Mode of Differentiation?</em></a>. Documenta Mathematica Series. Cited at pages 1, 2, 5.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Kukreja, N., Hückelheim, J., Lange, M., Louboutin, M., Walther, A., Funke, S. W., Gorman, G. (2018). <a href="https://ar5iv.labs.arxiv.org/html/1802.02474"><em>High-level python abstractions for optimal checkpointing in inversion problems</em></a>. ar5iv.labs.arxiv.org (scholarly). Cited at pages 1, 3, 4, 5.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Griewank, A., Walther, A. (2000). <a href="https://redi.cedia.edu.ec/document/17860"><em>Algorithm 799: Revolve: An implementation of checkpointing for the reverse or adjoint mode of computational differentiation</em></a>. ACM Transactions on Mathematical Software.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Korthikanti, V., Casper, J., Lym, S., McAfee, L., Andersch, M., Shoeybi, M., Catanzaro, B. (2022). <em>Reducing Activation Recomputation in Large Transformer Models</em>. arXiv preprint 2205.05198. Cited at pages 1, 2, 4, 8, 9, 11.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>aiwiki.ai (n.d.). <a href="https://aiwiki.ai/wiki/gradient_checkpointing/revisions/2"><em>Gradient checkpointing</em></a>. aiwiki.ai (reference).&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>PyTorch Contributors (n.d.). <a href="https://docs.pytorch.org/docs/2.8/checkpoint.html"><em>torch.utils.checkpoint</em></a>. docs.pytorch.org (official).&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>docs.pytorch.org (n.d.). <a href="https://docs.pytorch.org/torchtune/0.6/tutorials/memory_optimizations.html"><em>Memory Optimization Overview</em></a>. docs.pytorch.org (official). Cited at page 1.&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+<li id="fn:13">
+<p>Dettmers, T., Pagnoni, A., Holtzman, A., Zettlemoyer, L. (2023). <em>QLoRA: Efficient Finetuning of Quantized LLMs</em>. arXiv preprint 2305.14314. Cited at pages 1, 2, 3, 4, 6.&#160;<a class="footnote-backref" href="#fnref:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:13" title="Jump back to footnote 13 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:13" title="Jump back to footnote 13 in the text">&#8617;</a></p>
+</li>
+<li id="fn:14">
+<p>Gomez, A. N., Ren, M., Urtasun, R., Grosse, R. B. (2017). <em>The Reversible Residual Network: Backpropagation Without Storing Activations</em>. arXiv preprint 1707.04585. Cited at page 5.&#160;<a class="footnote-backref" href="#fnref:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:14" title="Jump back to footnote 14 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:14" title="Jump back to footnote 14 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
