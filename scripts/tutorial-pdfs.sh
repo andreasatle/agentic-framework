@@ -10,7 +10,8 @@ copy=".print-copy.html"  # beside the page, so its links and styles still resolv
 trap 'rm -f "$copy"' EXIT
 for page in *.html; do
   pdf="${page%.html}.pdf"
-  if [ -f "$pdf" ] && [ "$pdf" -nt "$page" ]; then continue; fi
+  # not "PDF newer than page": written in the same second, as add-tutorial.py does, neither is newer
+  if [ -f "$pdf" ] && ! [ "$page" -nt "$pdf" ]; then continue; fi
   { cat "$page"; echo "$print"; } > "$copy"
   "$chrome" --headless=new --disable-gpu --no-pdf-header-footer --virtual-time-budget=15000 \
     --print-to-pdf="$PWD/$pdf" "file://$PWD/$copy" 2>/dev/null
