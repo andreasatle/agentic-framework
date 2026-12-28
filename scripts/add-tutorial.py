@@ -66,7 +66,10 @@ class RunPage:
         checked = (
             f" ({audit.group(1)}% of a sampled audit fully supported)" if audit else ""
         )
-        who = f"For {self.text(reader.group(1))}: " if reader else ""
+        # a reader described in whole sentences: the first, going on from "For" ("Someone in applied ...")
+        first = re.split(r"\.(?:\s|$)", self.text(reader.group(1)))[0] if reader else ""
+        first = re.sub(r"^(Someone|An?)\b", lambda m: m.group(1).lower(), first)
+        who = f"For {first}: " if first else ""
         return f"{who}{topics}; from {sources} sources, every cited statement checked{checked}."
 
 
