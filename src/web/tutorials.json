@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/latent-reasoning.html",
+  "title": "Latent Reasoning: Letting a Language Model Think in Its Hidden States Instead of in Written Words",
+  "date": "2026-12-31",
+  "summary": "For an AI practitioner who knows roughly how a transformer works, but hasn't studied how reasoning models are trained: background: What a Reasoning Model Is, How It Is Trained, and Why Writing Out Steps Helps; the Core Idea: What Latent Reasoning Is and What Is Passed Between Steps; the Main Approaches and How Each Is Trained; side-by-Side Comparison of the Approaches; benefits: Speed, Cost, Memory, and Whether a Hidden State Can Carry More Than a Word; drawbacks: Harder to Train, Check and Debug, and Less Safe to Oversee; the Evidence: Where Latent Reasoning Wins, Where It Loses, and What Was Tested; boosting a Small Model: Latent Reasoning Versus Written CoT, Distillation and a Bigger Model; in Practice: Can You Try It Today on One 24 GB Machine, and When Is It Worth It?; from 12 sources, every cited statement checked (90% of a sampled audit fully supported).",
+  "topic": "research"
+ },
+ {
   "href": "/static/agentswarm/checkpointing.html",
   "title": "Checkpointing: Trading Computation for Memory When Computing Gradients",
   "date": "2026-12-28",

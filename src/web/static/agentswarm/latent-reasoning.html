@@ -1,0 +1,269 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Latent Reasoning: Letting a Language Model Think in Its Hidden States Instead of in Written Words</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+<style>:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--accent:#2f6f5e;--rule:#e2e2dc}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}}
+:root[data-theme="dark"]{--bg:#141513;--fg:#e8e8e3;--muted:#a3a39b;--accent:#7fc4ae;--rule:#2b2c29}
+body{background:var(--bg);color:var(--fg);font:17px/1.6 Georgia,"Iowan Old Style",serif;max-width:46rem;margin:0 auto;padding:2.5rem 16px 4rem}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4rem}h2{font-size:1.25rem;margin:2.2rem 0 .6rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+p{margin:.55rem 0}code{font-size:.85em;color:var(--muted)}a{color:var(--accent)}p,li{overflow-wrap:break-word}
+.note{color:var(--muted);font-size:.95rem;border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0 2rem}
+table{border-collapse:collapse;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto;position:relative}th,td{border:1px solid var(--rule);padding:.35rem .5rem;vertical-align:top}
+h3{font-size:1.05rem;margin:1.6rem 0 .4rem}li{margin:.3rem 0}.katex-display{overflow-x:auto;overflow-y:hidden}
+sup{line-height:0}.footnote-ref{text-decoration:none;font-size:.8em}.footnote-ref::before{content:"["}.footnote-ref::after{content:"]"}.footnote hr{display:none}.footnote{font-size:.93rem}.footnote li:target{background:var(--rule)}.footnote-backref{text-decoration:none;margin-left:.3em}.footnote-backref~.footnote-backref{display:none}</style></head><body><h1>Latent Reasoning: Letting a Language Model Think in Its Hidden States Instead of in Written Words</h1>
+<p class="note">Written by AgentSwarm on 31 December 2026 for an AI practitioner who knows roughly how a transformer works, but hasn't studied how reasoning models are trained, from sources it found and the user approved (listed under References). After 1 round of fact review, a sampled audit found 90% of cited statements fully supported by their source. Not reviewed by an expert: read it as a guide to its sources, not a substitute for them. <a href="/work/agentswarm">About AgentSwarm</a>.</p>
+<h2>Background: What a Reasoning Model Is, How It Is Trained, and Why Writing Out Steps Helps</h2>
+<p>A reasoning model is a language model trained to produce intermediate steps, called chain-of-thought (CoT), before its final answer<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+Two training routes are in use.
+The first is supervised training on human-annotated reasoning traces, which the DeepSeek-R1 authors say hinders scalability and introduces cognitive biases<sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The second is reinforcement learning (RL) with verifiable rewards, where a program checks only the final answer, and behaviours such as self-reflection and verification appeared during training<sup id="fnref2:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+The authors report these behaviours as an empirical finding, not a guaranteed outcome.</p>
+<p>Writing steps helps because each token gets a fixed amount of computation, and generated words are the only way information flows from later positions back to earlier layers, so a long chain can carry state forward through the text<sup id="fnref2:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+The authors argue that for sufficiently difficult tasks Transformers must use chain of thought as a working memory; this is their argument, not a proof for every task<sup id="fnref3:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</p>
+<p>The costs are substantial.
+Reasoning traces grow long: DeepSeek-R1-Zero generated hundreds to thousands of tokens per problem<sup id="fnref3:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.
+Many of these tokens maintain textual coherence rather than carrying reasoning, so each one costs computation without adding much reasoning<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A second cost is compounding errors: in a multi-step written chain, an early error propagates and can invalidate every downstream step that depends on it.</p>
+<h2>The Core Idea: What Latent Reasoning Is and What Is Passed Between Steps</h2>
+<p>A chain-of-thought (CoT) model writes its reasoning as a sequence of word tokens before the final answer<sup id="fnref2:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The authors argue that next-token prediction forces an LLM to generate its explicit reasoning in word tokens<sup id="fnref3:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Latent reasoning keeps the intermediate state inside the network, in what the authors call an unrestricted latent space rather than a language space<sup id="fnref4:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<p>Latent methods differ in what they pass from step to step, and this section sorts them into three mechanisms: feeding a hidden state back as the next input, iterating a recurrent block on a latent state, and reasoning across the layers of one forward pass.
+In Coconut (Chain of Continuous Thought), the last-layer hidden state, called a continuous thought, is fed back as the next input embedding without being mapped to a word<sup id="fnref5:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In a recurrent block, the latent state \(s_i\) is updated from the previous state \(s_{i-1}\) and the embedded input \(e\), and the block is repeated \(r\) times, a number that can be chosen at test time<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Reasoning vertically means the computation runs across the layers of a fixed-depth model, with no words generated between steps<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.</p>
+<p>Sampling a word is an information bottleneck: it keeps one token and discards most of what the hidden state holds.
+The authors argue that most word tokens serve only textual coherence, so a latent route can spend computation where reasoning needs it; this is their motivation, not a measured result<sup id="fnref6:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A continuous vector can encode several candidate next steps at once, which the authors link to a breadth-first search over paths rather than an early commitment to one path<sup id="fnref7:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Latent states are harder to read than words: the opacity of continuous thought vectors hinders their reliability and controllability, and their interpretability remains largely unverified<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<h2>The Main Approaches and How Each Is Trained</h2>
+<p>Latent reasoning methods differ in what they feed back and where the extra computation happens.
+This section groups them into three families and explains each by its mechanism, its training, and the limitation it addresses.
+Family (a) feeds hidden states back into the same model as input embeddings, so a continuous thought takes the place of a written token.
+Coconut (Chain of Continuous Thought) is the main example: at stage \(k\) of the curriculum the first \(k\) written steps are replaced by \(k \times c\) continuous thoughts, where \(c\) is the number of latent thoughts that replace one written step<sup id="fnref8:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The loss is masked on questions and latent thoughts, so the objective does not force a latent thought to compress the removed step<sup id="fnref9:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+CODI (Continuous Chain-of-Thought via Self-Distillation) trains a teacher task on written steps and a student task that generates continuous thoughts, in one training step rather than a curriculum<sup id="fnref:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+Its overall objective is \(\mathcal{L} = \alpha \mathcal{L}_{\text{student}} + \beta \mathcal{L}_{\text{KD}} + \gamma \mathcal{L}_{\text{teacher}}\), where \(\alpha\), \(\beta\) and \(\gamma\) are hyperparameters controlling the balance among the three objectives<sup id="fnref2:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+\(\mathcal{L}_{\text{student}}\) is the cross-entropy loss of the student model predicting the answer tokens \(y\) given the question \(Q\) and the continuous thoughts \(Z\)<sup id="fnref3:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+\(\mathcal{L}_{\text{teacher}}\) is the cross-entropy loss on the written steps \(r=[c,y]\), with \(c\) the reasoning tokens and \(y\) the answer<sup id="fnref4:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+\(\mathcal{L}_{\text{KD}}\) is an L1 distance between student and teacher hidden states at one token across all layers, with a stop-gradient on the teacher so that knowledge flows only from teacher to student<sup id="fnref5:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Family (b) runs the same layers several times, with \(k\) the number of layers in a block and \(L\) the number of loops<sup id="fnref:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The authors argue that many reasoning problems need depth but not many parameters, and they prove that looped models can simulate \(T\) chain-of-thought steps with \(T\) loops<sup id="fnref2:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The recurrent-depth model applies a core block \(R\) repeatedly, each step being \(s_i = R(e, s_{i-1})\), where \(e\) is the embedded input and \(s_i\) is the latent state after \(i\) iterations<sup id="fnref2:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Iteration counts are sampled randomly during training so that the model still works with more recurrences at test time<sup id="fnref3:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.</p>
+<p>Family (c) compresses written steps into fewer or hidden ones.
+Implicit chain of thought by knowledge distillation trains an emulator to predict a teacher's hidden states from the input, so reasoning moves across layers instead of across words<sup id="fnref2:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The emulator minimises \(\sum_{l=1}^{L} \lVert z_l - \hat{z}_l \rVert_2^2\), where \(z_l\) is the teacher's selected hidden state at layer \(l\) and \(\hat{z}_l\) is the emulator's prediction<sup id="fnref3:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Token Assorted encodes chunks of written tokens into discrete latent tokens with a Vector-Quantised Variational Autoencoder (VQ-VAE), which maps each encoded vector to its nearest codebook entry, and fine-tunes the model on text with these latent tokens mixed in<sup id="fnref:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+Because the vocabulary gains unseen latent tokens, the number of replaced text tokens is randomised per sample, which avoids a multi-stage curriculum<sup id="fnref2:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.</p>
+<p>Worked example: take a written chain of thought with four steps, \(S_1\) to \(S_4\), and one latent thought per step (\(c=1\)).
+In stage 2 the model receives the question tokens, then two latent thoughts \(h_1\) and \(h_2\) in place of \(S_1\) and \(S_2\), then the written tokens of \(S_3\), \(S_4\) and the answer<sup id="fnref10:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The latent thoughts \(h_1\) and \(h_2\) are not directly trained to match \(S_1\) or \(S_2\), because no loss touches them; they are shaped only by how well they help predict \(S_3\), \(S_4\) and the answer<sup id="fnref11:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<h2>Side-by-Side Comparison of the Approaches</h2>
+<p>The table compares the main approaches on the same attributes.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Passed between steps</th>
+<th>Extra compute from</th>
+<th>Training and written-CoT data</th>
+<th>Thinking varied at test time</th>
+<th>What was shown</th>
+<th>Main weakness</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coconut</td>
+<td>Last hidden state, fed back as the next input embedding</td>
+<td>Sequential forward passes, one per continuous thought</td>
+<td>Multi-stage curriculum replacing written steps with latent ones; GPT-2 base model</td>
+<td>Thought count padded to a constant length</td>
+<td>GPT-2 on ProsQA, a synthetic logical dataset, where it beats written CoT</td>
+<td>Multi-stage training; sequential passes resist parallelism<sup id="fnref28:3"><a class="footnote-ref" href="#fn:3">3</a></sup></td>
+</tr>
+<tr>
+<td>Looped transformer</td>
+<td>Latent state of a k-layer block, reused L times</td>
+<td>Repeated computation: k layers looped L times approximates kL layers</td>
+<td>Input-output pairs trained without chain-of-thought steps</td>
+<td>Loop count L is a model setting</td>
+<td>Synthetic tasks (addition, p-hop induction, i-GSM) and downstream reasoning tasks with a 1B-parameter language model, where the looped model was competitive with an iso-FLOP non-looped model on reasoning tasks but worse on perplexity and closed-book QA</td>
+<td>Worse on perplexity and closed-book QA<sup id="fnref7:8"><a class="footnote-ref" href="#fn:8">8</a></sup></td>
+</tr>
+<tr>
+<td>Recurrent depth</td>
+<td>Latent state iterated by a recurrent block</td>
+<td>Test-time recurrent iterations</td>
+<td>Random iteration count on standard data; no written-CoT data</td>
+<td>Yes, iterations raised at test time</td>
+<td>3.5B parameters trained on 800B tokens; benchmarks improve with more recurrence</td>
+<td>Gains vary by task<sup id="fnref8:4"><a class="footnote-ref" href="#fn:4">4</a></sup></td>
+</tr>
+<tr>
+<td>Implicit CoT (distillation)</td>
+<td>Hidden states across layers; no words between steps</td>
+<td>Layers within one forward pass</td>
+<td>Teacher trained on written CoT; student distilled from it</td>
+<td>Not studied</td>
+<td>GPT-2 Small and Medium on multi-digit multiplication and GSM8K-Aug; 22% on GSM8K-Aug</td>
+<td>Lags explicit CoT by a large margin<sup id="fnref9:5"><a class="footnote-ref" href="#fn:5">5</a></sup></td>
+</tr>
+<tr>
+<td>CODI (self-distillation)</td>
+<td>Last hidden state fed back; one token's activations aligned to the teacher</td>
+<td>Six continuous thoughts</td>
+<td>Single-stage joint training with a written-CoT teacher</td>
+<td>Not studied; thought count fixed in training</td>
+<td>GPT-2 and LLaMA 1B on GSM8K; GPT-2 reaches 99% of CoT accuracy</td>
+<td>Depends on a written-CoT teacher<sup id="fnref11:7"><a class="footnote-ref" href="#fn:7">7</a></sup></td>
+</tr>
+<tr>
+<td>Token Assorted (hybrid)</td>
+<td>Discrete latent tokens mixed with text tokens</td>
+<td>Shorter text reasoning traces</td>
+<td>Fine-tuning on mixed traces; VQ-VAE trained separately</td>
+<td>Not studied</td>
+<td>Llama 1B to 8B on math; +4.1 points on GSM8K for the 3B model</td>
+<td>Modest gains; still relies on written traces<sup id="fnref4:9"><a class="footnote-ref" href="#fn:9">9</a></sup></td>
+</tr>
+</tbody>
+</table>
+<p>Proven: the looped model can simulate T steps of chain-of-thought with T loops, a theoretical result the authors prove<sup id="fnref3:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+Measured only: the gains in the table come from experiments on the listed models and tasks, not from proofs.</p>
+<h2>Benefits: Speed, Cost, Memory, and Whether a Hidden State Can Carry More Than a Word</h2>
+<p>The sources report one clear gain from latent reasoning, which is fewer generated tokens.
+Coconut reaches higher accuracy than CoT on ProntoQA and ProsQA while generating fewer tokens<sup id="fnref12:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The Coconut paper describes this as a better trade-off between accuracy and efficiency<sup id="fnref13:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+On GSM8K, Coconut does not surpass CoT in accuracy, so its gain there is in efficiency rather than accuracy<sup id="fnref14:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Clock time was roughly proportional to the number of newly generated tokens; on ProntoQA, CoT took 0.85 seconds per question against 0.11 seconds for Coconut, measured on one A100 GPU at batch size 1<sup id="fnref15:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+For implicit CoT, the reported throughput on 5 × 5 multiplication with GPT-2 Medium is 73% of the no-CoT model's, against 14% for explicit CoT<sup id="fnref4:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+No source reviewed here measures memory or key-value cache use for these methods, so any memory benefit is not measured here.
+Recurrent depth adds compute without adding parameters or context length, because the same block is iterated at test time<sup id="fnref4:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Fewer tokens does not always mean less compute, because a looped block repeats the same layers many times<sup id="fnref5:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Hao et al. argue that a continuous thought can encode multiple alternative next steps at once, which lets the model run breadth-first search over a graph instead of committing early to one path as CoT does<sup id="fnref16:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+Their probing on ProsQA, a logical reasoning dataset built on graph search, found that the first latent thought gave noticeable probability to several candidate nodes at once, and the second narrowed these gaps<sup id="fnref17:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+This superposition account is the authors' argument, not a proof.
+The probing result comes from one synthetic task, so it does not show that latent thoughts search in general.</p>
+<h2>Drawbacks: Harder to Train, Check and Debug, and Less Safe to Oversee</h2>
+<p>Training latent reasoning is harder than training written chain-of-thought, and the sources name several reasons.
+The implicit chain-of-thought method of Deng et al. depends on a teacher that reasons in written steps, and its authors say it still relies heavily on that teacher's thought process as a starting point<sup id="fnref5:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Coconut uses a curriculum that gradually swaps written steps for latent ones, which makes the recipe multi-stage<sup id="fnref18:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+In CODI, gradients reach the early latent tokens only from the end of the sequence, six or more steps away, which the authors suggest may cause optimisation problems on longer chains<sup id="fnref6:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</p>
+<p>Continuous thoughts are opaque, because the intermediate steps are never written as tokens a reader can see.
+Chang et al. report that latent vectors decode to readable intermediate content<sup id="fnref2:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+CODI decodes one-step intermediate results correctly 97.1% of the time, but accuracy falls to 75.0% for three steps, and its probe decodes only the first token of multi-token numbers<sup id="fnref7:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+In Deng et al., predicted components looked like the teacher's steps before an optimisation step, but afterwards they were no longer interpretable<sup id="fnref6:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+Chang et al.'s training-free interventions were tested only on models up to 8B parameters, so their effect on larger models is unknown<sup id="fnref3:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>Monitorability means how well a reader can use a model's reasoning to spot intent to misbehave, and it is the basis of the safety argument.
+Korbak et al. argue that written chain-of-thought lets monitors watch for intent to misbehave, because on hard tasks the model must use it as working memory<sup id="fnref4:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+They argue that latent reasoning models might not verbalise their thoughts and would therefore lose this safety advantage<sup id="fnref5:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+They describe monitorability as fragile, because outcome-based reinforcement learning may stop rewarding legible reasoning<sup id="fnref6:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.
+This safety argument is the authors' position and a hypothesis, not a proven result.</p>
+<h2>The Evidence: Where Latent Reasoning Wins, Where It Loses, and What Was Tested</h2>
+<p>The evidence is uneven: latent methods win on a few narrow, mostly synthetic tasks and trail written reasoning on grade-school math.
+On ProsQA, a synthetic graph-search question set in which the model must find a valid path through a graph of invented concepts, Coconut with a GPT-2 base model reached 97.0% accuracy against 77.5% for CoT<sup id="fnref19:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The authors' breadth-first-search reading of these results rests on one case study and a probing analysis, which is their interpretation rather than a proof<sup id="fnref20:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+On GSM8k, the reverse holds for Coconut: it reached 34.1% against 42.9% for CoT<sup id="fnref21:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+On GSM8k, Coconut raised Llama 3.2-3B from 26.0% to 31.7% and Llama 3-8B from 42.2% to 43.6% compared with no written steps, and the authors call these gains less pronounced than with GPT-2<sup id="fnref22:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+The authors' results for these two Llama models include no comparison with written chain-of-thought.
+Looped models matched deeper non-looped models on synthetic tasks such as addition, where a k-layer block looped L times nearly matched a kL-layer non-looped model<sup id="fnref4:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The recurrent-depth model, with 3.5B parameters trained on 800B tokens, improved on reasoning benchmarks as test-time recurrence rose<sup id="fnref6:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+Implicit CoT with GPT-2 Medium reached 96% on 5-by-5 multi-digit multiplication, where no-CoT training reached 2%<sup id="fnref7:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+On GSM8K-Aug, implicit CoT reached 22% against 17% for the best no-CoT GPT-2 model, while explicit CoT stayed far ahead<sup id="fnref8:5"><a class="footnote-ref" href="#fn:5">5</a></sup>.
+The hybrid Token Assorted method reduced response length by about 17% on average compared with CoT while surpassing it in prediction accuracy<sup id="fnref3:9"><a class="footnote-ref" href="#fn:9">9</a></sup>.
+The solid evidence is the ProsQA search results, the synthetic looped-model results and the multiplication result, all at GPT-2 scale or on synthetic tasks.
+The evidence is thin for small open models: no broad set of benchmarks was tested across Llama models.
+The recurrent-depth model's test-time gains are measured on its own training run, not against a matched written-CoT baseline.</p>
+<h2>Boosting a Small Model: Latent Reasoning Versus Written CoT, Distillation and a Bigger Model</h2>
+<p>The question here is whether latent reasoning can make a small model reason better.
+No source compares latent reasoning, written chain-of-thought (CoT), distillation and a larger model head to head on the same small model, so the comparison below is assembled from separate studies.
+For models of 3B parameters or less, long CoT did not consistently help, and short CoT often did better<sup id="fnref:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Mixing long and short CoT gave Qwen2.5-3B-Instruct an average of 45.9 over five math benchmarks, against 40.3 for long CoT alone and 43.4 for short CoT<sup id="fnref2:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+Distillation, which here means fine-tuning a small student model on the outputs of a stronger teacher model, does not automatically help small students either<sup id="fnref3:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+DeepSeek-R1 reports that distillation was more effective than reinforcement learning alone for smaller models<sup id="fnref4:2"><a class="footnote-ref" href="#fn:2">2</a></sup>.</p>
+<p>Latent reasoning on small models is evaluated mainly through CODI and Coconut<sup id="fnref8:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+CODI reached 90% of CoT-SFT accuracy on GSM8k with LLaMA-1b, where CoT-SFT means supervised fine-tuning on written CoT<sup id="fnref9:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.
+The interpretability-guided study applies training-free interventions, which edit continuous thoughts at inference time without updating parameters, to latent models on Llama-3.2-3B, Llama-3.1-8B and Qwen3-8B<sup id="fnref4:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+It reports gains of about one point on GSM8K for CODI on Llama-3.2-3B and Llama-3.1-8B<sup id="fnref5:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.
+Its benchmarks are GSM8K, GSM-Hard and SVAMP for math, and StrategyQA for commonsense reasoning<sup id="fnref6:6"><a class="footnote-ref" href="#fn:6">6</a></sup>.</p>
+<p>The closest evidence to this question is a looped model.
+A 6-layer language model looped 4 times scored 56.1 on reasoning primitives, against 24.1 for the same 6 layers without looping and 47.5 for a 24-layer model of 1B parameters<sup id="fnref5:8"><a class="footnote-ref" href="#fn:8">8</a></sup>.
+The looped model was trained with loops from the start, so this result does not show that looping can be added to an existing small model.</p>
+<p>Latent reasoning cannot fix missing knowledge, because extra depth or extra thinking steps do not add facts the model never learned.
+The Small Model Learnability Gap study conjectures that limited in-domain knowledge of small models may hinder learning from strong teachers<sup id="fnref4:10"><a class="footnote-ref" href="#fn:10">10</a></sup>.
+The latent evidence for small models is thin and comes mainly from narrow math benchmarks and a single commonsense set.
+Distillation and scale are better supported than latent reasoning as ways to boost a small model.
+The looped model's large reasoning gain is for a small model trained that way from the start, while the gains reported for existing small models are smaller and come from narrow tests.
+Latent reasoning is therefore a promising research option rather than a proven way to boost a model one already has.</p>
+<h2>In Practice: Can You Try It Today on One 24 GB Machine, and When Is It Worth It?</h2>
+<p>Huginn-0125 is the recurrent-depth model from the earlier sections, and it is the one latent model here with public weights you can run<sup id="fnref:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+Its model card describes a latent recurrent-depth model with 3.5B parameters, trained on 800B tokens, as a proof of concept<sup id="fnref2:11"><a class="footnote-ref" href="#fn:11">11</a></sup>.
+The authors say they have not yet experimented with quantisation, and a GGUF, exllama or GPTQ build would need new support for this custom architecture<sup id="fnref:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+The memory need follows the 3.5B parameters, not the number of recurrences, because extra recurrences cost time rather than parameters<sup id="fnref2:12"><a class="footnote-ref" href="#fn:12">12</a></sup>.
+No source here reports an actual run on a 24 GB card, so a fit is likely but unverified.</p>
+<ul>
+<li>Coconut's code is published at https://github.com/facebookresearch/coconut, as the Coconut paper states<sup id="fnref25:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>The CODI paper states that its code is available at https://github.com/zhenyi4/codi<sup id="fnref10:7"><a class="footnote-ref" href="#fn:7">7</a></sup>.</li>
+<li>Latent reasoning is worth trying for search or planning-heavy tasks, where continuous thoughts can keep several candidate paths open<sup id="fnref26:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>On GSM8k, Coconut with GPT-2 scored 34.1% against 42.9% for written CoT, so written CoT is more accurate, but Coconut generated far fewer tokens, 8.2 against 25.0 per answer<sup id="fnref27:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</li>
+<li>Distillation or a larger model is the safer bet than latent reasoning for grade-school maths.</li>
+<li>Latent reasoning trades away monitorability: written steps let people watch for intent to misbehave, and latent steps remove that view<sup id="fnref7:1"><a class="footnote-ref" href="#fn:1">1</a></sup>.</li>
+</ul>
+<h2>Summary and Questions to Check Your Understanding</h2>
+<p>Coconut passes the last hidden state back as the next input embedding, a continuous thought, instead of decoding it into a word<sup id="fnref23:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.
+A looped model instead reruns the same block of layers, while a recurrent-depth model iterates its recurrent block more times at test time<sup id="fnref6:8"><a class="footnote-ref" href="#fn:8">8</a></sup><sup id="fnref7:4"><a class="footnote-ref" href="#fn:4">4</a></sup>.
+A continuous thought can encode several candidate next steps, so the model can search breadth-first instead of committing early to one path<sup id="fnref24:3"><a class="footnote-ref" href="#fn:3">3</a></sup>.</p>
+<ul>
+<li>What is passed between steps in Coconut, and how does that differ from a looped model?</li>
+<li>Why can a continuous thought support breadth-first search, while a written step commits to one path?</li>
+<li>On which kind of task does latent reasoning lose to written chain-of-thought?</li>
+<li>Why can latent reasoning not add knowledge the model is missing?</li>
+<li>Why does latent reasoning threaten chain-of-thought monitorability?</li>
+</ul>
+<h2>References</h2>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Korbak, T., Balesni, M., Barnes, E., Bengio, Y., Benton, J., Bloom, J., Chen, M., Cooney, A., Dafoe, A., Dragan, A., et al. (2025). <em>Chain of Thought Monitorability: A New and Fragile Opportunity for AI Safety</em>. arXiv preprint 2507.11473. Cited at pages 2, 3.&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:1" title="Jump back to footnote 1 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>DeepSeek-AI, Guo, D., Yang, D., Zhang, H., Song, J., Wang, P., Zhu, Q., Xu, R., Zhang, R., Ma, S., et al. (2025). <em>DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</em>. arXiv preprint 2501.12948. Cited at pages 1, 2, 5, 62.&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:2" title="Jump back to footnote 2 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p>Hao, S., Sukhbaatar, S., Su, D., Li, X., Hu, Z., Weston, J., Tian, Y. (2024). <em>Training Large Language Models to Reason in a Continuous Latent Space</em>. arXiv preprint 2412.06769. Cited at pages 1, 2, 4, 5, 6, 8, 9, 10, 17.&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref12:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref13:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref14:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref15:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref16:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref17:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref18:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref19:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref20:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref21:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref22:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref23:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref24:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref25:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref26:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref27:3" title="Jump back to footnote 3 in the text">&#8617;</a><a class="footnote-backref" href="#fnref28:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p>Geiping, J., McLeish, S., Jain, N., Kirchenbauer, J., Singh, S., Bartoldson, B. R., Kailkhura, B., Bhatele, A., Goldstein, T. (2025). <em>Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach</em>. arXiv preprint 2502.05171. Cited at pages 1, 2, 3, 4.&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:4" title="Jump back to footnote 4 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Deng, Y., Prasad, K., Fernandez, R., Smolensky, P., Chaudhary, V., Shieber, S. (2023). <em>Implicit Chain of Thought Reasoning via Knowledge Distillation</em>. arXiv preprint 2311.01460. Cited at pages 1, 6, 7, 8.&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:5" title="Jump back to footnote 5 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+<li id="fn:6">
+<p>Chang, S., Bai, T., Zhang, X., Ma, Q., Liu, Q., Liao, Z., Miao, Y., Niu, L. (2026). <a href="https://doi.org/10.18653/v1/2026.acl-long.1568"><em>Unlocking the Black Box of Latent Reasoning: An Interpretability-Guided Approach to Intervention</em></a>. Proceedings of the conference - Association for Computational Linguistics. Meeting. Cited at pages 1, 8.&#160;<a class="footnote-backref" href="#fnref:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:6" title="Jump back to footnote 6 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:6" title="Jump back to footnote 6 in the text">&#8617;</a></p>
+</li>
+<li id="fn:7">
+<p>Shen, Z., Yan, H., Zhang, L., Hu, Z., Du, Y., He, Y. (2025). <a href="https://doi.org/10.18653/v1/2025.emnlp-main.36"><em>CODI: Compressing Chain-of-Thought into Continuous Space via Self-Distillation</em></a>. Conference on Empirical Methods in Natural Language Processing (EMNLP). Cited at pages 1, 2, 4, 5, 6, 7.&#160;<a class="footnote-backref" href="#fnref:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref8:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref9:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref10:7" title="Jump back to footnote 7 in the text">&#8617;</a><a class="footnote-backref" href="#fnref11:7" title="Jump back to footnote 7 in the text">&#8617;</a></p>
+</li>
+<li id="fn:8">
+<p>Saunshi, N., Dikkala, N., Li, Z., Kumar, S., Reddi, S. J. (2025). <em>Reasoning with Latent Thoughts: On the Power of Looped Transformers</em>. arXiv preprint 2502.17416. Cited at pages 1, 2, 3, 4, 6.&#160;<a class="footnote-backref" href="#fnref:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref5:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref6:8" title="Jump back to footnote 8 in the text">&#8617;</a><a class="footnote-backref" href="#fnref7:8" title="Jump back to footnote 8 in the text">&#8617;</a></p>
+</li>
+<li id="fn:9">
+<p>Su, D., Zhu, H., Xu, Y., Jiao, J., Tian, Y., Zheng, Q. (2025). <em>Token Assorted: Mixing Latent and Text Tokens for Improved Language Model Reasoning</em>. arXiv preprint 2502.03275. Cited at pages 2, 4, 6, 7.&#160;<a class="footnote-backref" href="#fnref:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:9" title="Jump back to footnote 9 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:9" title="Jump back to footnote 9 in the text">&#8617;</a></p>
+</li>
+<li id="fn:10">
+<p>Li, Y., Xiang, Y., Xu, Z., Jiang, F., Niu, L., Lin, B. Y., Ramasubramanian, B., Poovendran, R. (2025). <a href="https://aclanthology.org/2025.findings-acl.1301.pdf"><em>Small Models Struggle to Learn from Strong Reasoners</em></a>. Findings of the Association for Computational Linguistics: ACL (Findings of ACL). Cited at pages 25366, 25368, 25369, 25370.&#160;<a class="footnote-backref" href="#fnref:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref3:10" title="Jump back to footnote 10 in the text">&#8617;</a><a class="footnote-backref" href="#fnref4:10" title="Jump back to footnote 10 in the text">&#8617;</a></p>
+</li>
+<li id="fn:11">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/tomg-group-umd/huginn-0125/commit/3ac7687efef924f6102df540a59632db71542369"><em>Update README.md · tomg-group-umd/huginn-0125 at 3ac7687</em></a>. huggingface.co (institutional).&#160;<a class="footnote-backref" href="#fnref:11" title="Jump back to footnote 11 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:11" title="Jump back to footnote 11 in the text">&#8617;</a></p>
+</li>
+<li id="fn:12">
+<p>huggingface.co (n.d.). <a href="https://huggingface.co/tomg-group-umd/huginn-0125/discussions/10"><em>tomg-group-umd/huginn-0125 · Can we quantize the model to GGUF or GPTQ?</em></a>. huggingface.co (official).&#160;<a class="footnote-backref" href="#fnref:12" title="Jump back to footnote 12 in the text">&#8617;</a><a class="footnote-backref" href="#fnref2:12" title="Jump back to footnote 12 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+<script>document.querySelectorAll('.footnote-ref').forEach(function(a){var li=document.getElementById(a.getAttribute('href').slice(1));if(li){a.title=li.textContent.replace(/\u21a9/g,'').trim();}a.addEventListener('click',function(){window.lastRef=a.parentNode.id;});});document.querySelectorAll('.footnote-backref').forEach(function(b){b.addEventListener('click',function(e){if(window.lastRef){e.preventDefault();location.hash=window.lastRef;}});});</script>
+</body></html>
