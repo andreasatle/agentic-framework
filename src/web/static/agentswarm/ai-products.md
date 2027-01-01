@@ -69,6 +69,9 @@ Within the same prompt, a replay lowered an answer's chance of winning a decisiv
 The same stored text won 57% of its decisive votes when streamed and 29% when replayed[8].
 Voters also called replays less complete and more often incorrect[8].
 
+![Bar chart of Share of decisive blind votes won by the same stored text (%). Streamed: 57%; Replayed: 29%.](https://atle.dev/static/agentswarm/ai-products/streamed-vs-replayed-votes.svg)
+*Figure 1. The text is identical in both bars; only the delivery differs.*
+
 Provider congestion also slowed streamed answers, and the second assumption behind the estimates is that congestion affects what visitors do only through the time the answer takes[8].
 Slower answers earned no detectable net credit in the vote, but a slower first exchange made visitors less likely to ask a follow-up question[8].
 In everyday ChatGPT use, replies slowed by congestion also made users less likely to continue[8].
@@ -99,6 +102,9 @@ This is a design position with limited evidence, drawn from a 15-participant nav
 A decision rule follows: ask how costly an error is (stakes), whether the action can be undone (reversibility), how long checking takes (verification cost), how expert the user is, and how well the user can judge the output.
 When stakes are high, the action is irreversible, or the user cannot judge the output, keep the person in charge and move down the ladder.
 When the action is reversible, checking is cheap and the user can judge the output, acting and then reporting is reasonable.
+
+![Vertical ladder with five rungs from person works alone at the bottom to AI acts autonomously at the top. One arrow points down for high stakes, irreversible or unjudgeable tasks, and one points up for reversible, cheap-to-check tasks.](https://atle.dev/static/agentswarm/ai-products/delegation-ladder.svg)
+*Figure 2. Read the ladder from the person alone up to full AI autonomy; the arrows show which task conditions push the design down or up.*
 
 ## Automation bias, overreliance and tired reviewers; when to ask for approval
 
