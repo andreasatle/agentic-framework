@@ -61,6 +61,9 @@ Looping through the whole vocabulary at each step is the costly part, so the aut
 With a hash map for $\sigma$, the masking step costs $O(1)$ on average, though the index needs memory proportional to the number of states $|Q|$[5].
 For a naively built index for a slightly augmented Python grammar, the authors report a size of only around 50 MB[5].
 
+![Two state boxes joined by an arrow. State 0 masks the token A. Sampling the token .2 leads to state 3, where only 42 and 1 are valid. A side box shows a map from state to accepted tokens that supplies the mask.](https://atle.dev/static/agentswarm/building-agents/fsm-token-masking-walk.svg)
+*Figure 1. Follow the walk from state 0 to state 3: the current state selects the allowed tokens through the precomputed map $\sigma$, so the whole vocabulary is never rescanned.*
+
 For grammars such as JSON or Python, the authors extend the approach with pushdown automata (PDA), which add a stack, and the index for a PDA must be a trie so that queries can be made against the parser's stack values[5].
 The guarantee is that the output conforms to the grammar or regular expression, because only tokens that keep a valid parse remain unmasked[5].
 The guarantee does not cover the meaning of values, so a schema-valid field can still hold a wrong number or a false fact.
@@ -76,6 +79,9 @@ MCP uses a client-server architecture in which the agent harness is the host or 
 Messages are JSON-RPC 2.0 requests and responses carried over a local standard I/O pipe (stdio) or Server-Sent Events (SSE) over HTTP for remote servers[6].
 A server exposes resources (read-only context such as database schemas), prompts (parameterized templates) and tools (executable functions with side effects)[6].
 A client finds and uses a server in three steps: an initialize handshake, discovery with tools/list, and execution with tools/call[6].
+
+![Diagram of a host or client box connected to several MCP server boxes by a JSON-RPC link over stdio or SSE. Each server lists resources, prompts and tools. Below, three numbered steps: initialize, tools/list, tools/call.](https://atle.dev/static/agentswarm/building-agents/mcp-client-server-flow.svg)
+*Figure 2. The client connects to each server with the same three steps, and each server exposes resources, prompts and tools.*
 
 Consider an agent that must answer questions about a product database.
 The developer registers a database server in the project's configuration file, giving the command that starts it, and the client starts the process over stdio and loads its schemas[6].
@@ -94,6 +100,9 @@ At time step $t$ the agent receives an observation $o_t$ and takes an action $a_
 Chain-of-thought reasoning is a static black box not grounded in the world, which leads to fact hallucination and error propagation[1].
 Acting-only agents lack abstract reasoning about goals, and in an ALFWorld example they kept producing hallucinated actions after misreading the state[1].
 In ReAct, a thought changes no external state and only extends the context, used to decompose goals, track progress and handle exceptions, while actions fetch the information the reasoning needs[1].
+
+![A cycle of thought, action and observation. The action goes to the environment, which returns an observation that leads to the next thought. A growing context bar sits beneath, and Finish exits the loop.](https://atle.dev/static/agentswarm/building-agents/react-thought-action-loop.svg)
+*Figure 3. Only the action touches the environment; the thought and each new observation are added to the context $c_t$ that the next step reads.*
 
 On HotpotQA, a question answering benchmark, the agent has three actions on a simple Wikipedia interface: Search[entity], Lookup[string] and Finish[answer][1].
 In a trace on the elevation range of the area the eastern sector of the Colorado orogeny extends into, the agent issues Search[Colorado orogeny], looks up the eastern sector, searches the High Plains, and then issues Finish with a range of about 1,800 to 7,000 ft[1].
@@ -146,6 +155,9 @@ The model moves data itself by emitting function calls, and it can chain several
 When the prompt reaches 70% of the window, the system inserts a memory-pressure warning so the model can save important content to working or archival storage[7].
 At 100% of the window, the queue manager evicts a set share of messages and produces a new recursive summary from the old summary and the evicted messages[7].
 The evicted messages stay in recall storage and can be read again through function calls[7].
+
+![Two panels. The main context holds system instructions, working context and a FIFO queue, with markers at 70 percent for a warning and 100 percent for eviction and summary. The external storage panel holds recall storage and archival storage. Arrows labelled function calls link the two.](https://atle.dev/static/agentswarm/building-agents/memgpt-memory-tiers.svg)
+*Figure 4. Read the window from the top down: the 70% warning lets the model save facts, and at 100% old messages leave the queue but remain in recall storage.*
 
 Consider an agent in a long conversation asked about a trip mentioned weeks earlier, when that detail has already been evicted from the queue.
 The agent issues a search call against recall storage, which holds the full message history, and answers from the retrieved text[7].
