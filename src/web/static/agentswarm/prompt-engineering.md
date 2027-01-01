@@ -49,6 +49,9 @@ Informally, correct reasoning can reach the same answer in several ways, while m
 The vote is over whole reasoning paths, not bare answers, since voting over direct answers only averages guesses[5].
 The vote share can serve as a confidence signal, but agreement is not proof, because a systematic error can be unanimous[5].
 
+![Diagram: a question branches into several sampled reasoning paths. Each path yields a final answer. Most agree, one differs, and a majority vote returns the most frequent answer.](https://atle.dev/static/agentswarm/prompt-engineering/self-consistency-vote.svg)
+*Figure 1. Look at how the paths differ but most converge on one answer, which the vote returns.*
+
 Tree of Thoughts (ToT) generalizes CoT into a search over a tree of partial solutions, where each thought is a coherent intermediate step and the model can look ahead, evaluate and backtrack[6].
 Breadth is the number of partial solutions kept at each step: ToT with breadth 5 keeps the five most promising candidates per step[6].
 Game of 24 asks the model to combine four numbers with basic arithmetic to reach 24[6].
@@ -69,6 +72,9 @@ InstructGPT is built in three steps[7].
 First, labelers write demonstrations of the desired behavior, and GPT-3 is fine-tuned on them with supervised learning[7].
 Second, labelers rank model outputs, and a reward model is trained to predict which output a labeler would prefer[7].
 Third, the supervised model is fine-tuned with PPO to maximize the reward model's score[7].
+
+![Three-step pipeline: supervised fine-tuning on labeler demonstrations, training a reward model from labeler rankings, and PPO fine-tuning of the supervised model against the reward model.](https://atle.dev/static/agentswarm/prompt-engineering/instructgpt-three-steps.svg)
+*Figure 2. Follow the two arrows into step three: the supervised model is the policy being tuned, and the reward model supplies the score.*
 
 The reward model is trained on pairwise comparisons: for each prompt, labelers ranked between K = 4 and K = 9 responses, and the authors train on all $\binom{K}{2}$ comparisons from one prompt as a single batch element[7].
 Here $r_\theta(x,y)$ is the scalar reward for prompt $x$ and completion $y$ under parameters $\theta$, $y_w$ is the preferred completion, $y_l$ the rejected one, $D$ the dataset of human comparisons, and $\sigma$ the sigmoid function[7].
@@ -169,6 +175,9 @@ Third, rescale each label by dividing by its bias: with $W = \mathrm{diag}(\hat{
 Dividing by $\hat{p}$ makes the content-free input come out uniform across labels, because that input carries no task signal, so any non-uniform score it receives is bias[2].
 Zhao et al. report that this improves mean accuracy and reduces variance across training sets in most cases, though it does not remove the need to engineer prompts[2].
 
+![Diagram of two paths through the same prompt: an N/A input yields a bias estimate, a test input yields label probabilities, and dividing one by the other gives calibrated scores whose argmax is the prediction.](https://atle.dev/static/agentswarm/prompt-engineering/contextual-calibration-steps.svg)
+*Figure 3. The content-free input gives $\hat{p}$, which rescales the test input's $p$ into $Wp$.*
+
 The practical lesson is to test a range of plausible formats and report the spread rather than a single number[13].
 
 ## Prompt injection and how to mitigate it
@@ -193,6 +202,9 @@ In the action-selector pattern the LLM only chooses from predefined tool calls, 
 Plan-then-execute fixes a sequence of tool calls before untrusted data is read, though it does not prevent all prompt injections[15].
 The dual LLM pattern separates a privileged LLM, which plans and uses tools but never processes untrusted data, from a quarantined LLM that processes text without tools[15].
 A quarantined LLM can still produce attacker-controlled output, so these patterns are not a complete solution[15].
+
+![Diagram with a privileged LLM connected to tools and never seeing untrusted data, and a quarantined LLM that reads untrusted data and has no tools, with a warning that its output can still be attacker-controlled.](https://atle.dev/static/agentswarm/prompt-engineering/dual-llm-pattern.svg)
+*Figure 4. Untrusted data reaches only the quarantined model, and only the privileged model touches tools.*
 
 ## Why prompts overfit to one model and do not transfer
 
