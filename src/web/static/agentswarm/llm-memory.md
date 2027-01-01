@@ -42,6 +42,9 @@ The factor is set as $s_j = \max(|X_j|)^{\alpha}/\max(|W_j|)^{1-\alpha}$, where 
 Shown experimentally, $\alpha=0.5$ balanced OPT and BLOOM, $\alpha=0.75$ suited GLM-130B, and an OPT-175B ablation found a sweet spot of about 0.4 to 0.6[4].
 On PyTorch with OPT models, SmoothQuant-O3 gave up to 1.51 times speedup and 1.96 times memory saving, whereas the mixed-precision LLM.int8() baseline was usually slower than FP16[4].
 
+![Two-panel diagram. Left: activations with outlier channels multiplied by flat weights. Right: activations divided by s and weights multiplied by s, giving smoothed activations and slightly harder weights, with the same output Y.](https://atle.dev/static/agentswarm/llm-memory/smoothquant-migration.svg)
+*Figure 1. SmoothQuant rescales each input channel of $X$ by $s$ and compensates in $W$, so the product $Y$ is the same but the activation outliers are tamed.*
+
 LLM.int8() keeps outliers in FP16 and uses INT8 for the rest, which the SmoothQuant authors describe as hard to implement efficiently on hardware[4].
 The sources do not describe GPTQ or AWQ in detail; SmoothQuant mentions GPTQ only as a weight-only method[4].
 The step-size formula, the SmoothQuant identity and the rounding error are derived results, while the speedups and accuracy figures are experimental results on particular models and hardware.
@@ -58,6 +61,9 @@ Quantizing the tensor in independent blocks, each with its own quantization cons
 With 32-bit constants and blocksize 64, the constants cost $32/64=0.5$ bits per parameter[3].
 Double quantization quantizes these constants again, using 8-bit floats with blocksize 256 plus second-level 32-bit constants, so the cost becomes $8/64+32/(64\cdot 256)\approx 0.127$ bits per parameter, a saving of about 0.373 bits per parameter[3].
 The authors put this saving at about 3 GB for a 65B model[3].
+
+![Bar chart of Quantization constant overhead (bits per parameter). Single quantization: 0.5; Double quantization: 0.127.](https://atle.dev/static/agentswarm/llm-memory/double-quantization-cost.svg)
+*Figure 2. Overhead of the quantization constants, in bits per parameter, before and after quantizing the constants again.*
 
 Paged optimizers use NVIDIA unified memory to move optimizer states to CPU RAM when the GPU runs out of memory and back when the update needs them, targeting memory spikes on long sequences during gradient checkpointing[3].
 The authors did not measure paging directly; at batch size 16 on 65B models with 48GB GPUs, paged optimizers matched regular optimizer speed[3].
@@ -100,6 +106,9 @@ Because the base weights are frozen, gradients and optimizer state are stored on
 QLoRA keeps the base model frozen in 4-bit NormalFloat, dequantizes it to BFloat16 for each matrix multiplication, and computes weight gradients only for the 16-bit adapters[3].
 The authors report that this allows finetuning a 65B parameter model on a single 48GB GPU, where regular 16-bit finetuning needs more than 780 GB[3].
 Their finding that 4-bit QLoRA with NF4 and double quantization matches 16-bit LoRA on MMLU is a measured result, not a proof[3].
+
+![Diagram of a large frozen matrix W next to a tall thin matrix B times a short wide matrix A, with parameter counts for a 4096 by 4096 matrix at rank 8.](https://atle.dev/static/agentswarm/llm-memory/lora-factorization.svg)
+*Figure 3. The frozen $W$ stays as is; only the thin factors $B$ and $A$ are trained, giving $r(d+k)$ parameters instead of $dk$.*
 
 LoRAMoE treats LoRA adapters as experts in a mixture-of-experts layer, where a router weights the experts' outputs in each feed-forward layer, with the backbone frozen during training[7].
 Its motivation is world-knowledge forgetting: the authors observe that large-scale instruction finetuning lowers closed-book QA performance and hypothesize that this comes from parameter changes to the pretrained model[7].
