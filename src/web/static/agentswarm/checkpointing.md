@@ -22,6 +22,9 @@ Chen et al. observe that the cost of storing feature maps and their gradients sc
 The limit in this setting is memory rather than time, because the stored activations must fit in GPU memory[3].
 Checkpointing, the subject of the rest of this tutorial, exchanges some of this memory for recomputation of the forward states.
 
+![Two rows of boxes. The top row shows states x₀ to xₙ joined by forward steps. The bottom row shows adjoints from x̄ₙ back to x̄₀ joined by transposed Jacobian steps. A vertical arrow links the forward state x\_k to the matching backward step.](https://atle.dev/static/agentswarm/checkpointing/adjoint-needs-forward-states.svg)
+*Figure 1. The forward pass runs left to right; the adjoint runs right to left. Each backward step J\_kᵀ reaches back to the forward state x\_k.*
+
 ## Backpropagation and the adjoint method as one computation, and where checkpointing is used
 
 The adjoint equations are often described as counterintuitive, since they run backwards in time, but this follows from nothing more than transposition[4].
@@ -61,6 +64,9 @@ Chen et al. describe the same idea for a linear chain of layers: the network is 
 Peak memory is therefore the stored segment outputs plus the states needed to backpropagate through one segment, which with segment length $s$ gives about $M(s) \approx n/s + s$ units[3].
 Chen et al. choose $\sqrt{n}$ equal segments, giving $O(\sqrt{n})$ memory[3].
 
+![A chain split into equal segments. The end state of each segment is marked as a stored checkpoint. One segment is expanded to show its internal states recomputed during the backward pass, while the interiors of the other segments are greyed out.](https://atle.dev/static/agentswarm/checkpointing/sqrt-n-segment-checkpoints.svg)
+*Figure 2. Stored segment outputs (about n/s) plus one live segment (about s) give the memory M(s) ≈ n/s + s. Every segment is rerun once, which adds one forward pass in total.*
+
 Each segment of length $s$ is rerun forward exactly once during the backward pass, so the reruns total $n$ steps, which is one extra forward pass and not $n$ passes[3].
 Chen et al. state that the backward operation is nearly twice as time consuming as the forward one, so the scheme slows the computation down by only a small amount[3].
 They also state that the scheme only requires an additional forward pass during training[3].
@@ -92,6 +98,9 @@ For the next backward step, 9 to 8, the state at step 7 is restored from the sec
 Using the formula, $\binom{4}{1}=4<10\le\binom{5}{2}=10$, so $t=2$ and $p(10,3)=2\cdot 10-\binom{5}{1}=15$, which is the 15 recomputations the source counts for this schedule[5].
 The growth of this count is our own calculation from the same formula, not a result stated by the source.
 With 10 checkpoints, $t=3$ is enough for $\binom{13}{3}=286$ steps and $t=4$ for $\binom{14}{4}=1001$ steps, so 1,000 steps take $4\cdot 1000-\binom{14}{3}=3636$ recomputed steps, while only 10 states are stored instead of 1,000[5].
+
+![A timeline from step 0 to step 10 with stored checkpoints at steps 0, 4 and 7. Arrows show the last step reversed directly, a restore from step 7, a two-step forward recomputation to step 9, the backward steps to step 7, and the freed slot.](https://atle.dev/static/agentswarm/checkpointing/revolve-ten-steps-three-checkpoints.svg)
+*Figure 3. Follow the restore from step 7: two forward steps are recomputed, the backward steps 9→8 and 8→7 run, and then the slot at step 7 is freed for reuse.*
 
 The dolfin-adjoint documentation states that revolve achieves logarithmic growth of both space and time, and is provably optimal in the offline case[4].
 Storing every state gives storage linear in the number of steps and no recomputation, while storing nothing gives quadratic time and constant space[4].
@@ -213,6 +222,9 @@ Activation storage is therefore independent of depth, at the price of recomputin
 The architecture is restricted, since reversible blocks must have stride 1 and non-reversible layers still need their inputs stored[14].
 In the authors' experiments on CIFAR-10, CIFAR-100 and ImageNet, RevNets never underperformed equally sized ResNets by more than 0.5 percent, a result shown experimentally rather than proven[14].
 The authors also report that float32 reconstruction accumulates numerical error, which was noticeable but did not significantly affect final performance[14].
+
+![Two side-by-side diagrams of a reversible block. The forward diagram combines x₁ and x₂ through functions F and G into y₁ and y₂. The inverse diagram recovers x₂ from y₂ and G of y₁, then x₁ from y₁ and F of x₂.](https://atle.dev/static/agentswarm/checkpointing/reversible-block-inversion.svg)
+*Figure 4. Left: the forward block. Right: the same block run backwards, recovering x₂ first and then x₁ from the outputs alone.*
 
 ## Summary and questions to check your understanding
 
