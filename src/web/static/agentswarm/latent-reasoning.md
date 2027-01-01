@@ -27,6 +27,9 @@ In Coconut (Chain of Continuous Thought), the last-layer hidden state, called a 
 In a recurrent block, the latent state $s_i$ is updated from the previous state $s_{i-1}$ and the embedded input $e$, and the block is repeated $r$ times, a number that can be chosen at test time[4].
 Reasoning vertically means the computation runs across the layers of a fixed-depth model, with no words generated between steps[5].
 
+![Two feedback loops. In the chain-of-thought loop the hidden state is sampled into a word token before becoming the next input embedding. In the Coconut loop the hidden state, called a continuous thought, goes directly back as the next input embedding.](https://atle.dev/static/agentswarm/latent-reasoning/written-versus-continuous-thought.svg)
+*Figure 1. Top: a written step passes through a single sampled word. Bottom: Coconut skips that word and passes the full hidden state back as the next input.*
+
 Sampling a word is an information bottleneck: it keeps one token and discards most of what the hidden state holds.
 The authors argue that most word tokens serve only textual coherence, so a latent route can spend computation where reasoning needs it; this is their motivation, not a measured result[3].
 A continuous vector can encode several candidate next steps at once, which the authors link to a breadth-first search over paths rather than an early commitment to one path[3].
@@ -59,6 +62,9 @@ Because the vocabulary gains unseen latent tokens, the number of replaced text t
 Worked example: take a written chain of thought with four steps, $S_1$ to $S_4$, and one latent thought per step ($c=1$).
 In stage 2 the model receives the question tokens, then two latent thoughts $h_1$ and $h_2$ in place of $S_1$ and $S_2$, then the written tokens of $S_3$, $S_4$ and the answer[3].
 The latent thoughts $h_1$ and $h_2$ are not directly trained to match $S_1$ or $S_2$, because no loss touches them; they are shaped only by how well they help predict $S_3$, $S_4$ and the answer[3].
+
+![Two rows of blocks. The top row shows a written chain: question, S1, S2, S3, S4, answer. The bottom row shows stage 2 of Coconut: question, two latent thoughts h1 and h2, then S3, S4 and answer. The question and latent thoughts are marked as having no loss; the later written tokens have loss.](https://atle.dev/static/agentswarm/latent-reasoning/coconut-stage-two-sequence.svg)
+*Figure 2. Compare the two rows: h₁ and h₂ stand in for S₁ and S₂, and only the written tokens after them are trained directly.*
 
 ## Side-by-Side Comparison of the Approaches
 
@@ -128,6 +134,9 @@ The solid evidence is the ProsQA search results, the synthetic looped-model resu
 The evidence is thin for small open models: no broad set of benchmarks was tested across Llama models.
 The recurrent-depth model's test-time gains are measured on its own training run, not against a matched written-CoT baseline.
 
+![Grouped bar chart of accuracy. On ProsQA, CoT scores 77.5 percent and Coconut 97.0 percent. On GSM8k, CoT scores 42.9 percent and Coconut 34.1 percent.](https://atle.dev/static/agentswarm/latent-reasoning/coconut-versus-cot-accuracy.svg)
+*Figure 3. The winner flips between the two tasks: Coconut is ahead on ProsQA and behind on GSM8k.*
+
 ## Boosting a Small Model: Latent Reasoning Versus Written CoT, Distillation and a Bigger Model
 
 The question here is whether latent reasoning can make a small model reason better.
@@ -146,6 +155,9 @@ Its benchmarks are GSM8K, GSM-Hard and SVAMP for math, and StrategyQA for common
 The closest evidence to this question is a looped model.
 A 6-layer language model looped 4 times scored 56.1 on reasoning primitives, against 24.1 for the same 6 layers without looping and 47.5 for a 24-layer model of 1B parameters[8].
 The looped model was trained with loops from the start, so this result does not show that looping can be added to an existing small model.
+
+![Bar chart of reasoning-primitives scores: 6 layers without looping 24.1, 24-layer 1B model 47.5, 6 layers looped 4 times 56.1.](https://atle.dev/static/agentswarm/latent-reasoning/looped-small-model-scores.svg)
+*Figure 4. Looping the 6-layer model four times lifts its score from 24.1 to 56.1, above the 24-layer model's 47.5. The looped model was trained with loops from the start.*
 
 Latent reasoning cannot fix missing knowledge, because extra depth or extra thinking steps do not add facts the model never learned.
 The Small Model Learnability Gap study conjectures that limited in-domain knowledge of small models may hinder learning from strong teachers[10].
