@@ -27,6 +27,9 @@ Developers' forecasts of issue times were informative, but their expectations ab
 Forecasts and self-reports therefore have to be checked against measured behaviour, because a user who feels faster may not be faster.
 This was one small trial on mature repositories that developers knew well, so the size of the effect is specific to that setting[4].
 
+![Bar chart of Size of change in task completion time (%). Forecast before tasks: Faster (speedup) 24%; Estimated after tasks: Faster (speedup) 20%; Measured with AI allowed: Slower (took longer) 19%.](https://atle.dev/static/agentswarm/ai-products/expectation-vs-measured-time.svg)
+*Figure 1. Developers forecast a 24% speedup and afterwards estimated a 20% speedup, but measured tasks took 19% longer with AI allowed. The expected change was a speedup, while the measured change was a slowdown.*
+
 In practice, state the capabilities and limits at first use, and show what the feature cannot do, such as which task types it handles poorly.
 Avoid over-promising in onboarding copy, because the gap between expectation and experience is where trust is lost.
 Measure the behaviour you want to change, and compare it with what users say they gained.
@@ -70,7 +73,7 @@ The same stored text won 57% of its decisive votes when streamed and 29% when re
 Voters also called replays less complete and more often incorrect[8].
 
 ![Bar chart of Share of decisive blind votes won by the same stored text (%). Streamed: 57%; Replayed: 29%.](https://atle.dev/static/agentswarm/ai-products/streamed-vs-replayed-votes.svg)
-*Figure 1. The text is identical in both bars; only the delivery differs.*
+*Figure 2. The text is identical in both bars; only the delivery differs.*
 
 Provider congestion also slowed streamed answers, and the second assumption behind the estimates is that congestion affects what visitors do only through the time the answer takes[8].
 Slower answers earned no detectable net credit in the vote, but a slower first exchange made visitors less likely to ask a follow-up question[8].
@@ -104,7 +107,7 @@ When stakes are high, the action is irreversible, or the user cannot judge the o
 When the action is reversible, checking is cheap and the user can judge the output, acting and then reporting is reasonable.
 
 ![Vertical ladder with five rungs from person works alone at the bottom to AI acts autonomously at the top. One arrow points down for high stakes, irreversible or unjudgeable tasks, and one points up for reversible, cheap-to-check tasks.](https://atle.dev/static/agentswarm/ai-products/delegation-ladder.svg)
-*Figure 2. Read the ladder from the person alone up to full AI autonomy; the arrows show which task conditions push the design down or up.*
+*Figure 3. Read the ladder from the person alone up to full AI autonomy; the arrows show which task conditions push the design down or up.*
 
 ## Automation bias, overreliance and tired reviewers; when to ask for approval
 
