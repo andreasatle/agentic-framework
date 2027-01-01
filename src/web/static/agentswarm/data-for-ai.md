@@ -15,6 +15,9 @@ Mixing sets the proportions of the sources, a choice covered in the section on d
 Training consumes the mixture, so any flaw left by earlier stages ends up in the model's weights.
 Decontaminated evaluation removes overlap between training data and benchmarks, so that scores are not inflated by train-test overlap[3].
 
+![Flow diagram of eight boxes from collection through extraction, filtering, deduplication, mixing and training to decontaminated evaluation, each labelled with the failure it prevents.](https://atle.dev/static/agentswarm/data-for-ai/pretraining-pipeline-stages.svg)
+*Figure 1. Read left to right: each stage exists to stop one failure, and whatever earlier stages leave behind reaches training.*
+
 The ablation, which trains small models that differ only in the data and compares them on benchmarks, is the method FineWeb used to test its design choices[1].
 The source describes its design of FineWeb as primarily empirical, built through a series of such data ablation experiments at each stage of the pipeline[1].
 FineWeb, a 15-trillion token dataset, was built from 96 Common Crawl snapshots by applying text extraction, base filtering, per-crawl MinHash deduplication, C4 filters and custom heuristic filters[1].
@@ -63,6 +66,9 @@ Signatures are split into $r$ buckets of $b$ hashes each, and two documents are 
 The probability that two documents are considered a potential match is $1-(1-s^b)^r$, where $s$ is their Jaccard index, $b$ the hashes per bucket and $r$ the number of buckets[3].
 Lee et al. use $b=20$ and $r=450$, and confirm candidate pairs with edit similarity above 0.8[3].
 FineWeb uses 112 hash functions in 14 buckets of 8, targeting documents at least 75% similar, and keeps one random document per duplicate cluster[1].
+
+![Diagram of two similar documents turned into n-gram sets, then hash signatures split into buckets, with one matching bucket highlighted, followed by confirmation and keeping one document per cluster.](https://atle.dev/static/agentswarm/data-for-ai/minhash-near-duplicate-matching.svg)
+*Figure 2. Follow the two example sentences from n-gram sets to signatures to buckets; one shared bucket makes them a candidate pair.*
 
 Shown by experiments, deduplication reduces memorization: over 1% of tokens emitted unprompted by a model trained on original C4 belong to memorized 50-token sequences, about ten times fewer after deduplication[3].
 Deduplication also reduces train-test overlap, which affects over 4% of the validation set of standard datasets[3].
@@ -116,6 +122,9 @@ Model collapse is a degenerative process in which models trained on data produce
 In early collapse the model loses the tails of the distribution, while in late collapse it converges to a distribution with little resemblance to the original, often with very small variance[6].
 The authors identify statistical approximation error, from finite samples, as the primary cause, and functional approximation error as secondary[6].
 Functional approximation error has two forms: functional expressivity error, where the model class cannot represent the true distribution (for example, fitting a mixture of two Gaussians with one Gaussian), and functional approximation error proper, where the fitted model puts non-zero likelihood outside the support of the original data[6].
+
+![Diagram of successive model generations trained on each other's samples, with the distribution losing its tails and then narrowing, and a dashed arrow from original human data showing the mitigation.](https://atle.dev/static/agentswarm/data-for-ai/model-collapse-generations.svg)
+*Figure 3. Each arrow is a new fit on samples from the previous model: the tails vanish first, then the variance. The dashed arrow shows original data being kept in.*
 
 The intuition is easiest to see for a one-dimensional Gaussian $\mathcal{N}(\mu,\sigma^2)$, where each generation is fitted to samples drawn from the previous fit[6].
 With $M$ samples per generation, the mean and variance are estimated by $\mu_{i+1}=\frac{1}{M}\sum_j X^i_j$ and $\sigma^2_{i+1}=\frac{1}{M-1}\sum_j (X^i_j-\mu_{i+1})^2$, where $X^i_j$ is sample $j$ of generation $i$[6].
@@ -195,6 +204,9 @@ The loss is modelled as $\hat{L}(N,D)=E+\frac{A}{N^{\alpha}}+\frac{B}{D^{\beta}}
 Here $E$ is the irreducible loss, the entropy of natural text; $A/N^{\alpha}$ is the finite-model penalty for a transformer with $N$ parameters that underperforms the ideal generative process; and $B/D^{\beta}$ is the finite-data penalty, since training takes only a finite number of steps on a sample of the data[2].
 Fixing model sizes and varying tokens gave exponents $a=0.50$ and $b=0.50$ for $N_{opt}\propto C^a$ and $D_{opt}\propto C^b$[2].
 IsoFLOP profiles gave $a=0.49$ and $b=0.51$, and the parametric fit gave $a=0.46$ and $b=0.54$, so all three approaches suggest that parameters and tokens should grow in approximately equal proportions[2].
+
+![Bar chart of Scaling exponent with compute (a for model size N\_opt, b for tokens D\_opt). Fixed model sizes: Exponent a (model size) 0.5, Exponent b (tokens) 0.5; IsoFLOP profiles: Exponent a (model size) 0.49, Exponent b (tokens) 0.51; Parametric fit: Exponent a (model size) 0.46, Exponent b (tokens) 0.54.](https://atle.dev/static/agentswarm/data-for-ai/compute-optimal-exponents.svg)
+*Figure 4. The exponents for parameters ($a$) and tokens ($b$) stay close to 0.5 under all three approaches.*
 
 The efficient frontier $N_{opt}$ and $D_{opt}$ is obtained by minimising the parametric loss $\hat{L}$ under the constraint $\mathrm{FLOPs}(N,D)\approx 6ND$[2].
 The resulting $N_{opt}$ and $D_{opt}$ balance the two terms in the loss that depend on model size and data, and have power-law form $N_{opt}(C)=G\left(\frac{C}{6}\right)^{a}$ and $D_{opt}(C)=G^{-1}\left(\frac{C}{6}\right)^{b}$ with $a=\frac{\beta}{\alpha+\beta}$, $b=\frac{\alpha}{\alpha+\beta}$ and $G=\left(\frac{\alpha A}{\beta B}\right)^{\frac{1}{\alpha+\beta}}$[2].
