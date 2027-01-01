@@ -230,6 +230,9 @@ Gates must sit above the noise floor, the run-to-run variation a metric shows wi
 Each step must run long enough to collect samples: at 1% of traffic with 10 requests per minute, the source counts only 50 to 150 data points per window[3].
 A/B testing comes after stability is confirmed, and is optional when the candidate is only an improved version of the same model[3].
 
+![Left-to-right pipeline: Offline evaluation, Shadow traffic, Canary with steps 10% to 100% and a gate at each step, then an optional A/B test. A dashed arrow from Canary leads down to Rollback: flip flag, restore previous pinned digest (seconds).](https://atle.dev/static/agentswarm/ai-in-production/staged-release-gates.svg)
+*Figure 4. A change passes through offline evaluation, shadow traffic, a canary with a gate at each step, and an optional A/B test; rollback is a flag flip that restores the previous pinned digest, in seconds.*
+
 Rollback speed is decisive: if rollback requires a redeploy, you are too slow[3].
 Traffic policy lives in configuration or feature flags, and models are referenced by pinned digests in a registry, so a pinned model does not upgrade silently[3].
 Rolling back then means flipping the flag and restoring the previous digest, which the source puts at seconds[3].
