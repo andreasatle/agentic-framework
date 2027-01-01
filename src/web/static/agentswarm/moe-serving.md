@@ -49,6 +49,9 @@ At $B=16$ about $256[1-(31/32)^{16}] \approx 103$ experts are touched, with abou
 At $B=256$ about $256[1-(31/32)^{256}] \approx 256$ experts are touched, nearly all of them, with an average of $8$ tokens per expert.
 At $B=4096$ each expert receives on average $128$ tokens, so each expert's weights are read once and reused across many tokens.
 
+![Bar chart of Expected distinct experts touched out of E=256 (k=8), uniform-routing model. Batch size B=1: 8; Batch size B=16: 103; Batch size B=256: 256.](https://atle.dev/static/agentswarm/moe-serving/experts-touched-by-batch.svg)
+*Figure 1. Experts touched per batch under the uniform-routing model with $E=256$ and $k=8$. Small batches load few experts that each serve almost no tokens; at $B=256$ nearly every expert is loaded and serves about 8 tokens.*
+
 At small $B$ few experts are used and each loaded expert serves very few tokens, so bytes moved per token stay high; at large $B$ nearly every expert is loaded once and applied to many tokens, raising arithmetic intensity much as batching does for dense layers.
 The NVIDIA post describes the same trend in practice: as the batch grows, tokens collectively use most experts, the throughput advantage persists, but the latency margin over a well-optimized dense model narrows at high concurrency[3].
 A per-user replica would pay the full memory of all experts and read them alone, whereas a shared deployment reads each expert once per step for the whole batch.
@@ -120,6 +123,9 @@ In the SGLang design, the two servers first pair through a handshake, the Decode
 The transfer runs in a background thread so the scheduler's event loop is not interrupted, and it uses RDMA, a direct memory-to-memory transfer over the network[6].
 Prefill can then use normal dispatch and decode can use low-latency dispatch, both under DP attention, so each phase gets a dispatch mode suited to it[6].
 
+![Diagram of a Prefill Server and a Decode Server connected by four numbered steps: handshake, KV cache pre-allocation, KV cache computation, and RDMA transfer, followed by token generation on the Decode Server.](https://atle.dev/static/agentswarm/moe-serving/pd-disaggregation-flow.svg)
+*Figure 2. Request path in the SGLang PD design. Follow the numbered steps from handshake to KV transfer; decode keeps generating tokens while prefill runs elsewhere.*
+
 As a worked example, suppose a service is decoding 64 requests and a user submits a prompt of 8,000 tokens.
 In a unified engine, that prefill can be scheduled between decode steps, which delays the next token for the decoding users, the interruption the SGLang team describes[6].
 With PD disaggregation, the long prompt is prefilled on the Prefill Server while the Decode Server keeps emitting tokens for the active requests, and the KV cache is handed over once it is ready[6].
@@ -149,6 +155,9 @@ In prefill, 32 redundant experts are added so each GPU hosts one extra expert be
 To hide communication latency, prefill processes two micro-batches with similar workloads at once, overlapping the attention and MoE of one with the dispatch and combine of the other[2].
 While one micro-batch waits on all-to-all communication, the GPU computes the other, so communication time is overlapped with computation.
 In decode, the report notes that per-expert batches are usually within 256 tokens and the bottleneck is memory access rather than computation, so it can give few SMs to communication, a claim the report presents as reasoning rather than measurement[2].
+
+![Timeline of two micro-batches in which attention and MoE compute blocks of one line up with dispatch and combine communication blocks of the other, alternating over time.](https://atle.dev/static/agentswarm/moe-serving/two-micro-batch-overlap.svg)
+*Figure 3. Two micro-batches in prefill. While one is in dispatch and combine, the other is in attention and MoE, so communication is hidden behind computation.*
 
 SGLang reproduced this kind of system on 96 H100 GPUs, 12 nodes with 8 GPUs each, and reported nearly on-par performance with DeepSeek's profile[6].
 It reported 52.3k input tokens and 22.3k output tokens per second per node for 2000-token inputs, measured on its own setup[6].
@@ -185,6 +194,9 @@ MoE-Infinity's idea is to decide what to fetch and what to keep by tracing exper
 For each request, it records an expert activation matrix (EAM), which the sources show as a per-layer, per-expert count of activations, as in the Figure 6 example[5].
 For the current request, the system finds the most similar historical EAM, on the reasoning that a matching trace has a similar overall activation pattern[5].
 The matched trace then drives eviction: when the cache is full, the expert with the lowest priority, computed from the predicted likelihood of reuse with a layer decay, is replaced by the expert fetched on demand[5].
+
+![Diagram with a host memory box holding the full model, a PCIe 4.0 24 GB/s arrow to a GPU expert cache, and a chain above showing the request's activation matrix matched to a historical one to set eviction priority.](https://atle.dev/static/agentswarm/moe-serving/offload-cache-path.svg)
+*Figure 4. Offloading at batch size one. Only activated experts cross the PCIe link, and the matched activation trace decides which cached expert is evicted.*
 
 The design rests on an observed property: with a batch size of one, GPU memory is often sufficient to hold the most frequently used experts during decoding, even with long-context inputs[5].
 Experts also show skewed reuse within a single request, and after processing multiple requests the skew disappears and experts are activated uniformly[5].
