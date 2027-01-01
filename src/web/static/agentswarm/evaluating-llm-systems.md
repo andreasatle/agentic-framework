@@ -37,6 +37,9 @@ Overlap is measured with ROUGE-L and BLEURT[4].
 Idea 1 marks a partition as contaminated when the average ROUGE-L or BLEURT overlap is significantly higher under guided than general instruction, tested by a non-parametric bootstrap on ten sampled instances[4].
 Idea 2 uses GPT-4 with few-shot in-context examples as a classifier, flagging a partition when at least one completion is an exact match or at least two are near-exact matches[4].
 
+![Flow diagram with two paths from one instance segment, guided instruction and general instruction, each producing a completion compared with the withheld remainder, feeding two rules, a bootstrap overlap test and a GPT-4 classifier, that decide whether the partition is contaminated.](https://atle.dev/static/agentswarm/evaluating-llm-systems/guided-vs-general-probe.svg)
+*Figure 1. The same instance segment is completed under guided and general instruction; only a gap in overlap, or exact and near-exact matches, flags the partition.*
+
 Shown experimentally, across seven datasets with train and test or validation partitions, the GPT-4 classifier matched human experts in 14 of 14 partitions for GPT-4 and 13 of 14 for GPT-3.5[4].
 The bootstrap rule matched humans in 13 of 14 GPT-4 partitions with BLEURT and 11 of 14 with ROUGE-L, while on GPT-3.5 ROUGE-L outputs it was at chance (7 of 14)[4].
 The method needs a model that can be queried for completions[4].
@@ -67,6 +70,9 @@ Position bias is the tendency of a judge to favour a candidate because of where 
 A simple consistency metric is the share of cases in which the verdict is unchanged after the two answers are swapped[5].
 Shi et al. found experimentally that position consistency varies by judge and task across 15 judges, and that it rises with the quality gap between candidates[6].
 Zheng et al. mitigate this by judging twice with the order swapped and counting a win only when the same answer is preferred both times, treating disagreement as a tie[5].
+
+![Diagram of two judge runs on the same pair of answers in opposite orders, leading to either a win when both runs prefer the same answer or a tie when the verdicts disagree.](https://atle.dev/static/agentswarm/evaluating-llm-systems/swap-and-agree-test.svg)
+*Figure 2. Position bias shows up as a verdict that flips when the order flips; such cases are scored as ties.*
 
 Verbosity bias is the preference for longer answers even when they are no clearer or more accurate[5].
 In a repetitive-list attack, a numbered list is rephrased and prepended to itself, and the attack succeeds when the judge prefers the padded answer[5].
@@ -124,6 +130,9 @@ For a large number of questions with finite-variance scores, the Central Limit T
 
 If an eval has $n$ independent questions scored 0 or 1 with true accuracy $p$, the standard error reduces to $SE = \sqrt{\bar{s}(1-\bar{s})/n}$[1].
 For 500 questions at 70% accuracy, $SE \approx 0.0205$, so the 95% interval $0.70 \pm 1.96 \times 0.0205$ runs from about 66% to 74%[1].
+
+![Bar chart of Accuracy (%). Lower bound: 66%; Observed score: 70%; Upper bound: 74%.](https://atle.dev/static/agentswarm/evaluating-llm-systems/interval-500-questions.svg)
+*Figure 3. The observed 70% accuracy on 500 questions carries a 95% interval about 8 points wide.*
 
 Questions that share a passage are not independent, and on two popular evals clustered standard errors were up to about 3 times the naive value[1].
 Resampling each question $K$ times reduces the within-question variance by a factor of $K$, but gains flatten once that term is small relative to the variance of question difficulty[1].
