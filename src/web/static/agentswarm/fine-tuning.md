@@ -172,6 +172,9 @@ Merging the trainable matrices with the frozen weights at deployment introduces 
 RLHF needs several models and sampling from the policy during training, whereas DPO needs no sampling, and SimPO drops the reference model[7, 8].
 None of these sources gives a dollar-cost calculation, so cost must be estimated from memory and training time for each specific setup.
 
+![Bar chart of GPU memory for fine-tuning a 65B model (GB). 65B model fine-tuning memory: Regular 16-bit fine-tuning 780 GB, QLoRA 48 GB.](https://atle.dev/static/agentswarm/fine-tuning/memory-with-lora-qlora.svg)
+*Figure 4. For a 65B model, regular 16-bit fine-tuning needs more than 780 GB of GPU memory, while QLoRA fits on a single 48 GB GPU. The 780 GB bar is a lower bound, since the section says "more than" 780 GB.*
+
 ## When fine-tuning beats prompting or retrieval, and when it does not
 
 Fine-tuning is not always the right answer, and three questions help decide.
