@@ -220,6 +220,9 @@ Setting the derivative of this expression with respect to $\Delta t$ to zero, $-
 The authors give this interval as a classic result under limiting assumptions, and state it as an approximation[11].
 For the 16,000-GPU job with $w = 5$ minutes and $M = 1.8$ hours (108 minutes), the optimum is $\sqrt{2 \times 5 \times 108} \approx 33$ minutes.
 
+![Bar chart of Time (minutes). Checkpoint write time (w): 5 min; Optimal interval between checkpoints: 33 min; Mean time to failure (M): 108 min.](https://atle.dev/static/agentswarm/training-large-models/checkpoint-interval-tradeoff.svg)
+*Figure 4. For the 16,000-GPU job, a checkpoint takes 5 minutes to write and the job fails on average every 108 minutes. Balancing the cost of saving against the work lost in a failure gives an optimal interval of about 33 minutes between checkpoints.*
+
 DataStates-LLM copies parameters and optimizer state from GPU to host memory during the forward and backward passes, when they are unchanged, and flushes them to storage in the background[15].
 Its authors report up to 48 times faster checkpointing and 2.2 times faster end-to-end training on up to 180 GPUs, measured on their own system[15].
 Gemini keeps checkpoints in CPU memory on the GPU machines, and its authors claim this cuts checkpoint and retrieval time by more than 100 times and allows a checkpoint every iteration on 100-billion-parameter models without throughput loss[14].
