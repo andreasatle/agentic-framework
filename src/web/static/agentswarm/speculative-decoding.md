@@ -38,6 +38,9 @@ Greedy verification is the temperature-0 special case: the draft is accepted onl
 The survey frames every method as draft-then-verify: draft several tokens cheaply, verify them in parallel with the target, and keep the accepted prefix plus one corrected token[6].
 Per the NVIDIA overview, the rejection step keeps the target's output quality, since any draft diverging from what the target would generate is discarded[7].
 
+![Flow diagram: prefix goes to the drafter, which produces gamma draft tokens; the target scores all positions in one pass; each draft is accepted or rejected, with a residual resample at the first rejection or an extra target token if all are accepted.](https://atle.dev/static/agentswarm/speculative-decoding/draft-verify-step.svg)
+*Figure 1. One speculative step: the drafter proposes $\gamma$ tokens, the target verifies them in a single pass, and the step ends at the first rejection or with a bonus token.*
+
 ## Separate draft models: choosing, training, distilling, and what alignment buys
 
 A small model from the same family and tokenizer can serve as a drafter because hard language-modeling tasks contain easier subtasks that efficient models approximate well[5].
@@ -63,6 +66,9 @@ Because the heads sit on the target's own representations, no second model must 
 Medusa-1 freezes the backbone and trains only the heads, while Medusa-2 trains the heads and backbone jointly with a recipe that protects the backbone's next-token ability[2].
 When training data is unavailable or the model has undergone RLHF, the authors propose self-distillation, in which the model generates its own training data[2].
 
+![Diagram: a hidden state feeds several Medusa heads, whose top-k outputs form a branching tree of candidate tokens verified in a single pass with a branch-restricted attention mask.](https://atle.dev/static/agentswarm/speculative-decoding/medusa-tree-attention.svg)
+*Figure 2. Extra heads on the last hidden state feed a candidate tree; the attention mask restricts each token to its own branch so all branches are checked together.*
+
 The top-k predictions of the heads are combined into a tree of candidate continuations[2].
 Tree attention verifies all candidates in one pass, with a mask that lets each token attend only to its predecessors on its own branch[2].
 A tree beats a single chain because each extra branch gives another chance that some candidate matches the target[2].
@@ -85,6 +91,9 @@ The drafter predicts the next feature, and the target's own LM head then turns t
 Sampling makes the next feature ambiguous, since the prefix "I" can be followed by "always" or "am", and each choice leads to a different feature sequence[11].
 EAGLE therefore feeds in the token sequence advanced by one step, which supplies the sampled choice that the feature cannot determine[11].
 The drafter reuses the target's embedding and LM head and adds one trainable autoregression head, so the target is unchanged and the output distribution is preserved[11].
+
+![Diagram: features and advanced token sequence enter an autoregression head that predicts the next feature, which the target's LM head converts into a sampled token, with "always" and "am" as branching choices after "I".](https://atle.dev/static/agentswarm/speculative-decoding/eagle-feature-drafting.svg)
+*Figure 3. The autoregression head sees features plus the one-step-advanced tokens, and the target's LM head converts its predicted feature into a token.*
 
 EAGLE-2 starts from the observation that a static draft tree assumes acceptance depends only on position, whereas the authors found acceptance also varies with context at the same position (authors' empirical finding)[12].
 The drafter's confidence approximates acceptance well: tokens with confidence below 0.05 were accepted about 4% of the time, and those above 0.95 about 98% (authors' empirical finding)[12].
