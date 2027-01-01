@@ -1,6 +1,7 @@
 # Why Thinking Longer Helps an LLM Reason, and Where It Stops: Search, Verification and Reinforcement Learning for Reasoning
 
 ## The Question: Why Would Computing Before Answering Help?
+
 A single greedy chain-of-thought sample from a language model often contains one catastrophic step, after which the rest of the solution is unrecoverable (Cobbe et al., 2021).
 Autoregressive models have no built-in mechanism to correct their own errors mid-solution, so a small early slip can decide the final answer (Cobbe et al., 2021).
 Multi-step grade-school math is the standard testbed for this problem: GSM8K has 8.5K problems that take 2 to 8 steps to solve (Cobbe et al., 2021, p. 3), and MATH is a harder benchmark of high-school competition problems (Snell et al., 2024).
@@ -114,6 +115,9 @@ Suppose step 2 of a solution applies a wrong formula, but a later arithmetic sli
 Final-answer grading gives this solution a positive label, so an ORM trained on it can learn to reward a flawed chain (Lightman et al., 2023, p. 8).
 The authors note that outcome labels are weak for hard problems, where most generated solutions contain an error somewhere, so a negative label carries little marginal information (Lightman et al., 2023, p. 10).
 
+![Two rows over a four-step solution with a wrong step 2. The outcome row has one positive label for the whole solution; the process row labels step 1 positive and step 2 negative, and stops.](https://atle.dev/static/agentswarm/test-time-compute-tutorial/outcome-vs-process-labels.svg)
+*Figure 1. The same solution gets one positive outcome label but a negative process label at step 2, where the error occurs.*
+
 Process labels are richer.
 Each step is labeled positive, negative or neutral, and neutral steps can be treated as either at test time (Lightman et al., 2023, p. 4).
 Labeling stops at the first negative step, so each solution is supervised up to its first mistake (Lightman et al., 2023).
@@ -167,6 +171,9 @@ A small tree can be read as follows.
 The root is the question; beam search creates N first-step children, the PRM keeps the top M, and each kept child creates M next-step children, so the tree widens and is pruned at each level.
 Lookahead adds, at each candidate node, a side branch that runs k steps forward; the score of that branch's leaf is attached back to the candidate before the pruning decision.
 Lookahead costs N × (k + 1) samples, so each decision is more expensive (Snell et al., 2024, p. 9).
+
+![Tree diagram: a question root branches into N first-step candidates, the PRM keeps the top M and prunes the rest, and each kept node branches again. One candidate has a dashed k-step rollout whose PRM score feeds back to it.](https://atle.dev/static/agentswarm/test-time-compute-tutorial/beam-lookahead-tree.svg)
+*Figure 2. Beam search keeps the top $M$ of $N$ candidates at each level; lookahead scores each candidate by a $k$-step rollout first, at the cost of $N \times (k+1)$ samples.*
 
 The trade-off is exploration against exploitation.
 Pruning on PRM scores spends budget on the paths the verifier likes best; if the verifier is imperfect, search finds and amplifies its errors (Snell et al., 2024, p. 9).
@@ -251,6 +258,9 @@ PPO instead uses a learned value model of similar size to the policy, which adds
 The authors also note that a value model must predict the final reward from a partial response, which is harder when reasoning revises itself (DeepSeek-AI, 2025, p. 15).
 [authors' interpretation] For this reason GRPO is presented as the more practical choice under limited resources (DeepSeek-AI, 2025, p. 16).
 
+![Flow diagram: a question leads to four sampled outputs, rule-based rewards 1, 0, 0, 1, group mean and standard deviation 0.5, advantages +1, -1, -1, +1, and a clipped policy update with a KL penalty.](https://atle.dev/static/agentswarm/test-time-compute-tutorial/grpo-group-advantage.svg)
+*Figure 3. Rewards for a group of $G=4$ outputs are standardized within the group, so correct outputs get $A=+1$ and incorrect ones $A=-1$.*
+
 ### R1-Zero: pure RL from a base model
 
 DeepSeek-R1-Zero is trained with RL directly on the base model, without supervised fine-tuning (DeepSeek-AI, 2025, p. 2).
@@ -288,6 +298,7 @@ The reward design works for verifiable tasks, but the authors say a reliable rew
 Their Monte Carlo Tree Search attempt did not scale, because token generation has a far larger search space than chess (DeepSeek-AI, 2025, p. 63).
 
 ## When to Spend More Tokens and When to Stop
+
 Extra computation pays off unevenly, and the evidence points to four limits to check before spending a budget.
 The first limit is diminishing returns: majority voting saturates as the number of sampled paths grows, and in practice a small number (for example 5 or 10) captures most of the gain (Wang et al., 2023).
 Snell et al. report that compute-optimal scaling beats best-of-N by a widening margin as the revision budget grows, but the gains are concentrated on easier prompts (Snell et al., 2024) (Snell et al., 2024).
