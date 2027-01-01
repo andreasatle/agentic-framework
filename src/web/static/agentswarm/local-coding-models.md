@@ -38,6 +38,9 @@ For a 70B model at 4 bits, $W_{\text{tok}}=35$ GB, so an 800 GB/s Apple M2 Ultra
 The blog reports about 12 tokens/s for a 70B 4-bit model on a Mac Studio M2 Ultra, or 53% of the ceiling[1].
 This bound ignores KV-cache reads, attention compute and framework overhead[1].
 
+![Bar chart of Decode speed for a 70B 4-bit model on an Apple M2 Ultra (tokens/s). 70B 4-bit decode speed, M2 Ultra: Bandwidth ceiling 22.9 tokens/s, Measured 12 tokens/s.](https://atle.dev/static/agentswarm/local-coding-models/bandwidth-ceiling-example.svg)
+*Figure 1. The bandwidth-derived ceiling for a 70B 4-bit model on an 800 GB/s M2 Ultra is about 22.9 tokens/s, while the measured speed is about 12 tokens/s. The measured speed reaches only about half of the ceiling (53%).*
+
 Weights are not the only resident data: in the vLLM paper's layout for a 13B model on an NVIDIA A100 40GB, parameters take about 65% of memory and the KV cache close to 30%, with the figure labelled above 30%[3].
 For OPT-13B the paper gives about 800 KB of KV cache per token, so one 2048-token request can need 1.6 GB[3].
 The blog adds a KV-cache budget of 5–15 GB depending on context length, plus 30% headroom[1].
@@ -76,7 +79,7 @@ Large $s$ is harmful because it enlarges $\Delta$ for other channels; on OPT-6.7
 AWQ therefore searches $s = s_X^\alpha$ over $\alpha \in [0,1]$ by grid search, where $s_X$ is the mean activation magnitude per channel, and it uses no backpropagation[4].
 
 ![Two parallel flow diagrams. The plain path quantizes w and multiplies by x. The AWQ path multiplies w by s, quantizes, and multiplies by x divided by s, with a smaller relative error of about one over s.](https://atle.dev/static/agentswarm/local-coding-models/awq-channel-scaling.svg)
-*Figure 1. Compare the two paths: the product is the same before quantization, but the scaled path has a smaller relative error for the salient weight.*
+*Figure 2. Compare the two paths: the product is the same before quantization, but the scaled path has a smaller relative error for the salient weight.*
 
 GGUF is a file format from the llama.cpp project rather than a quantization algorithm, and its K-quants use 256-weight blocks with 32-weight sub-blocks[2].
 A Q4_K block takes 144 bytes for 256 weights, which is 4.5 bits per weight once scales and minimums are counted[2].
@@ -131,7 +134,7 @@ The authors report 2-4× higher serving throughput across various models and wor
 Most of this benefit comes from batching many requests, so a single-user local session gains little from paging alone; this is my inference, not a reported result.
 
 ![Two-panel diagram. The left shows one long contiguous reserved chunk per request with little used. The right shows logical blocks connected by a block table to scattered physical blocks.](https://atle.dev/static/agentswarm/local-coding-models/paged-kv-cache.svg)
-*Figure 2. Left: a contiguous reservation mostly wasted. Right: a block table maps logical blocks to physical blocks anywhere in memory.*
+*Figure 3. Left: a contiguous reservation mostly wasted. Right: a block table maps logical blocks to physical blocks anywhere in memory.*
 
 A mixture-of-experts (MoE) model routes each token to a few expert sub-networks, so it has a total parameter count and a smaller active count per token[7].
 Memory must hold all experts, so the footprint follows the total count, while the weights read per generated token follow the active count.
@@ -140,6 +143,9 @@ Qwen3-Coder-Next has 80 billion parameters, activates 3 billion per forward pass
 GLM-4.5 has 355 billion total and 32 billion activated parameters, and GLM-4.5-Air has 106 billion total parameters[9].
 Qwen3-30B-A3B has 128 experts, of which 8 are activated per token, while Qwen3-14B and Qwen3-32B are dense models[7].
 A large-memory Mac can hold the full set, and the 3B active count then governs per-token speed.
+
+![A token enters a router, which passes it to a memory box labelled resident: total parameters, holding 128 small expert squares. Eight of them are highlighted as read per token: active parameters. Notes give Qwen3-30B-A3B and Qwen3-Coder-Next as examples.](https://atle.dev/static/agentswarm/local-coding-models/moe-total-vs-active.svg)
+*Figure 4. Memory follows the total count, since every expert stays resident; per-token bandwidth follows the few active experts.*
 
 Hybrid attention mixes different attention mechanisms across a model's layers, and the sources do not name the specific mechanisms Qwen3-Coder-Next uses[8].
 Qwen3 dense models list a 32K or 128K context length in the architecture table, with 32K for the two smallest models and 128K for 4B to 32B[7].
