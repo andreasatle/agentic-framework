@@ -168,6 +168,9 @@ It trains models of up to 20 trillion parameters on 512 GPUs, with throughput of
 These bandwidth figures come from one V100 DGX-2 configuration and are illustrations, not general laws[2].
 The evaluation concerns training, and the sources do not analyze offloading for inference[2].
 
+![Bar chart of Bandwidth (GB/s). Single PCIe link (available): 12 GB/s; Activation checkpoints (needed): 2 GB/s; Parameters and gradients (needed): 70 GB/s.](https://atle.dev/static/agentswarm/llm-memory/offloading-efficiency-bandwidth.svg)
+*Figure 4. A single PCIe link reaches about 12 GB/s, well below the over 70 GB/s that parameters and gradients need; only activation checkpoints, at about 2 GB/s, fit within it. The 70 GB/s bar is a lower bound ("over 70"), and optimizer states need about 4x that bandwidth for 50% efficiency but are not shown as a bar.*
+
 ## Side-by-side comparison and accuracy-versus-memory evidence
 
 The table compares the main approaches on what they target, what they risk, and the kind of evidence behind them.
