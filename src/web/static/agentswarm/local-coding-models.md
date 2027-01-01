@@ -75,6 +75,9 @@ This step rests on the two empirical assumptions and is an approximation, not a 
 Large $s$ is harmful because it enlarges $\Delta$ for other channels; on OPT-6.7B perplexity was best at $s=2$ (11.92)[4].
 AWQ therefore searches $s = s_X^\alpha$ over $\alpha \in [0,1]$ by grid search, where $s_X$ is the mean activation magnitude per channel, and it uses no backpropagation[4].
 
+![Two parallel flow diagrams. The plain path quantizes w and multiplies by x. The AWQ path multiplies w by s, quantizes, and multiplies by x divided by s, with a smaller relative error of about one over s.](https://atle.dev/static/agentswarm/local-coding-models/awq-channel-scaling.svg)
+*Figure 1. Compare the two paths: the product is the same before quantization, but the scaled path has a smaller relative error for the salient weight.*
+
 GGUF is a file format from the llama.cpp project rather than a quantization algorithm, and its K-quants use 256-weight blocks with 32-weight sub-blocks[2].
 A Q4_K block takes 144 bytes for 256 weights, which is 4.5 bits per weight once scales and minimums are counted[2].
 BitsAndBytes quantizes on the fly at load time with NF4 blocks of size 64 and needs no calibration[2].
@@ -126,6 +129,9 @@ Earlier systems reserved one contiguous chunk per request for its maximum length
 PagedAttention splits the cache into fixed-size blocks that need not be contiguous, with a block table mapping logical to physical blocks, as operating-system paging does[3].
 The authors report 2-4× higher serving throughput across various models and workloads, with larger gains for longer sequences and complex decoding[3].
 Most of this benefit comes from batching many requests, so a single-user local session gains little from paging alone; this is my inference, not a reported result.
+
+![Two-panel diagram. The left shows one long contiguous reserved chunk per request with little used. The right shows logical blocks connected by a block table to scattered physical blocks.](https://atle.dev/static/agentswarm/local-coding-models/paged-kv-cache.svg)
+*Figure 2. Left: a contiguous reservation mostly wasted. Right: a block table maps logical blocks to physical blocks anywhere in memory.*
 
 A mixture-of-experts (MoE) model routes each token to a few expert sub-networks, so it has a total parameter count and a smaller active count per token[7].
 Memory must hold all experts, so the footprint follows the total count, while the weights read per generated token follow the active count.
