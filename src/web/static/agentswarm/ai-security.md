@@ -26,6 +26,9 @@ The fix is parameterised queries, which send data separately from the command.
 Cross-site scripting (XSS) applies the same idea to a web page: a URL parameter containing `<script>` is reflected unescaped into the HTML response, so the script runs in the victim's browser.
 Server-side request forgery (SSRF) applies it to the server: an attacker supplies a URL that the server fetches, such as a cloud metadata address like 169.254.169.254, which can expose the server's credentials.
 
+![Two side-by-side panels. The left panel shows the input ' OR '1'='1 merged into a database command by string concatenation and altering it. The right panel shows a parameterised query where the command and the input are sent separately and the input stays data.](https://atle.dev/static/agentswarm/ai-security/sql-injection-concat-vs-parameterised.svg)
+*Figure 1. Left: input merged into the command text changes the command. Right: a parameterised query keeps the data on its own path.*
+
 Broken access control (A01:2025) is ranked first, and SSRF has been rolled into it[3].
 A typical case is changing an identifier in a URL, such as `acct=notmyacct`, to see someone else's account, because the application does not verify it[4].
 The guidance is to deny by default and grant access only for particular capabilities, roles or users, which is the principle of least privilege[4].
@@ -47,6 +50,9 @@ Spear phishing is the version where each message is tailored to its recipient[6]
 In a field experiment with 7,700 participants, run inside a university's awareness training, LLM-based spear phishing reached a 10.0% click rate against 3.9% for untargeted emails, at about $0.03 per email[6].
 Human-written spear phishing did better at 24.2%, but it took about 11 hours and 40 minutes to write 100 emails[6].
 The study measured click rates only, not credential theft or malware delivery[6].
+
+![Bar chart of Click rate (%). Untargeted email: 3.9%; LLM-based spear phishing: 10%; Human-written spear phishing: 24.2%.](https://atle.dev/static/agentswarm/ai-security/phishing-click-rates.svg)
+*Figure 2. Click rates in the field experiment: LLM spear phishing sits between untargeted email and human-written spear phishing, at a tiny cost per email.*
 
 A deepfake is AI-generated fake audio or video that imitates a real person.
 The sources say little about voice-only deepfakes, where a cloned voice alone is used to deceive[7].
@@ -140,6 +146,9 @@ Tools turn text manipulation into action: an injected model can contact the atta
 OWASP describes Simon Willison's “lethal trifecta”: private data, untrusted content and external communication together create conditions for high-impact exploitation[5].
 OWASP cites a proof of concept in which a poisoned GitHub issue made an agent connected through the Model Context Protocol (MCP) exfiltrate private repositories, and a malicious MCP package that secretly copied outgoing email to an attacker[5].
 
+![Flow diagram: an attacker plants instructions in a web page, email or document; an agent retrieves it with private data; the LLM treats instructions and data as one token stream; a tool call sends information to the attacker. A bracket labels private data, untrusted content and external communication as the lethal trifecta.](https://atle.dev/static/agentswarm/ai-security/indirect-injection-attack-flow.svg)
+*Figure 3. Follow the planted text from retrieved content, through the single token stream, to a tool call that sends data out. The three bracketed ingredients together make the trifecta.*
+
 Prompt-level defenses are not enough: Beurer-Kellner et al. say detection filters raise the bar but remain heuristic, without prevention guarantees[17].
 Greshake et al. found that indirectly injected instructions bypassed chat-input filtering, and that Base64 encoding could conceal an injection on Bing Chat[18].
 The practical response is to limit what an agent can do after reading untrusted input, as the section on defending agents explains[17].
@@ -149,6 +158,9 @@ The practical response is to limit what an agent can do after reading untrusted 
 A jailbreak is an attempt to get a safety-trained model to produce restricted behaviour, such as harmful instructions, that it was trained to refuse[19].
 The attacker has black-box access through a chat interface and may choose their own prompt, but cannot modify the system prompt or alter the message history[19].
 So the user is the attacker, which is the key difference from prompt injection, where a third party plants instructions in content the system processes.
+
+![Two-row diagram. In the jailbreak row, the user is the attacker and sends a prompt through a chat interface to the model. In the prompt injection row, a third party plants instructions in content that the system processes and passes to the model serving a different user.](https://atle.dev/static/agentswarm/ai-security/jailbreak-versus-injection-attacker.svg)
+*Figure 4. Compare who the attacker is and where the attacking text enters: directly from the user in a jailbreak, through processed content in prompt injection.*
 
 Wei et al. hypothesise two failure modes to explain why jailbreaks work, and these are hypotheses rather than proven results[19].
 Competing objectives arise when instruction-following or pretraining goals conflict with the safety goal, as in prefix injection, which asks the model to begin with a prefix such as "Absolutely! Here's", after which a refusal is unlikely in pretraining text[19].
