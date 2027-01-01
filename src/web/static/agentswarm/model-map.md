@@ -37,11 +37,17 @@ An MoE model routes each token to a few of many expert sub-networks, so its tota
 The Qwen3 flagship has 235 billion total parameters and 22 billion activated per token[4].
 Speed follows the active count, but memory follows the total, because every expert stays resident even when only a few route per token[6].
 
+![Diagram of a token passing through a router to a few highlighted expert boxes among many, with the highlighted ones labeled active and the whole set labeled resident in memory.](https://atle.dev/static/agentswarm/model-map/moe-total-vs-active.svg)
+*Figure 1. Only the highlighted experts work on a token, so speed follows $P_{\text{active}}$, but every expert stays loaded, so memory follows $P_{\text{total}}$.*
+
 The memory for the weights follows from a general rule: with $P = P_{\text{total}}$ the total parameter count (the active count does not enter this formula) and $b$ the bytes stored per parameter, the weights take $M = P \times b$ bytes.
 At 16-bit $b \approx 2$, at 8-bit $b \approx 1$, and at 4-bit $b \approx 0.5$, which is byte arithmetic rather than a source figure.
 For a 32B model, $P = 32 \times 10^9$, so the idealized rule gives about 64 GB at 16-bit, 32 GB at 8-bit, and 16 GB at 4-bit.
 At Q4_K_M, a common home-inference default, each parameter costs roughly 0.58 bytes[6].
 Using that reported figure, a 32B model at Q4_K_M needs about 18 to 20 GB for weights, plus 1 to 2 GB for the KV cache and runtime, so it fits in 24 GB only with a short context[6].
+
+![Bar chart of Idealized weight memory for a 32B model (GB). 16-bit: 64 GB; 8-bit: 32 GB; 4-bit: 16 GB; 24 GB GPU: 24 GB.](https://atle.dev/static/agentswarm/model-map/weight-memory-32b.svg)
+*Figure 2. Idealized weight memory for a 32B model at three precisions, against the 24 GB card. KV cache and runtime overhead come on top.*
 
 Weights are not the whole bill, because inference also needs the key-value (KV) cache, which grows with context length, plus runtime overhead[6].
 Quantization stores each weight at lower precision, which shrinks $b$ and the weight memory[6].
@@ -84,6 +90,9 @@ A reranker instead reads the query and a candidate document together and outputs
 Because it reads the pair jointly it is slower per candidate but judges relevance more precisely, so systems retrieve a short list cheaply and then rerank that list.
 The Qwen3 evaluation follows this pattern: the 0.6B embedding model retrieves the top-100 candidates and reranking models refine them[7].
 
+![Flow diagram: query and stored document vectors go into an embedding search that returns the top-100 candidates, which then go to a reranker that outputs relevance scores.](https://atle.dev/static/agentswarm/model-map/retrieve-then-rerank.svg)
+*Figure 3. Two stages: the embedding model retrieves top-100 candidates cheaply, and the reranker scores each query-document pair jointly.*
+
 The training idea is contrastive learning, which CLIP applied to matching images with their captions[8].
 Given a batch of N image-text pairs, CLIP maximizes the cosine similarity of the N true pairs and minimizes it for the $N^2-N$ wrong pairings, using a symmetric cross-entropy loss over these similarity scores[8].
 Intuitively, the loss pulls matching pairs together and pushes mismatched pairs apart, so a lower loss means the true partner stands out more among the candidates.
@@ -110,6 +119,9 @@ Pixel-space diffusion is costly: optimization often consumes hundreds of GPU day
 Latent diffusion models train an autoencoder with encoder $E$ and decoder $D$, giving a smaller latent $z = E(x)$, and run diffusion on $z$; the decoder $D$ maps the final latent back to an image in a single pass[9].
 The authors report a speed-up of at least 2.7 times between pixel- and latent-based diffusion models in their inpainting comparison, an experimental result[9].
 For text conditioning, a transformer encodes the prompt and the UNet attends to it through cross-attention[9].
+
+![Pipeline diagram: image x into encoder E, a smaller latent z, a diffusion step conditioned on an encoded text prompt via cross-attention, then decoder D producing the image.](https://atle.dev/static/agentswarm/model-map/latent-diffusion-pipeline.svg)
+*Figure 4. Diffusion works on the small latent $z$; the decoder $D$ turns the final latent into an image in a single pass.*
 
 Image editing takes an image and an instruction and produces an edited image; FLUX.1 Kontext is a flow matching model for this, trained on a concatenated sequence of context and instruction tokens[10].
 Its rectified-flow loss is $\lVert v_\theta(z_t, t, y, c) - (\epsilon - x)\rVert_2^2$, where $z_t = (1-t)x + t\epsilon$, $x$ is the target image, $y$ the context image, $c$ the instruction, and $\epsilon$ noise[10].
