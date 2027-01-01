@@ -98,6 +98,9 @@ The sources do not say how the Digital Omnibus affects the marking duty beyond t
 The AI Act entered into force on 1 August 2024, but its obligations switch on in stages, and the Digital Omnibus on AI moved the later high-risk dates[2, 4].
 The Omnibus was proposed on 19 November 2025, agreed on 7 May 2026, adopted in June, signed on 8 July as Regulation (EU) 2026/1744, and in force from 27 July 2026[2, 4].
 
+![Timeline from August 2024 to August 2030 with dated markers, those up to December 2026 labelled in force or passed and those from December 2027 onward labelled not yet applicable.](https://atle.dev/static/agentswarm/ai-regulation-2/ai-act-timeline.svg)
+*Figure 1. Markers up to 2 December 2026 are already binding; the three later markers are the postponed high-risk dates.*
+
 - 1 August 2024, IN FORCE: the Act enters into force[2].
 - 2 February 2025, IN FORCE: prohibited practices, definitions and AI literacy; the Omnibus reworded the literacy duty to a duty to take measures[2, 4].
 - 2 August 2025, IN FORCE: duties for general-purpose AI model providers, national authorities, the penalty regime and EU governance[2].
@@ -121,6 +124,9 @@ A company that calls a third-party model through an API still carries duties as 
 
 The data flow is the right unit of analysis, because each stage can have different roles and legal bases.
 
+![Four connected boxes labelled user prompts, stored logs, retrieval index and fine-tuning and training, each with its GDPR question beneath.](https://atle.dev/static/agentswarm/ai-regulation-2/gdpr-data-flow-stages.svg)
+*Figure 2. Read left to right: the same application raises a different question at each stage, so roles and legal bases are assessed stage by stage.*
+
 - User prompts: the builder is usually the controller for personal data users type in, and the provider's role depends on the contract[6].
 - Stored logs: logs are a separate processing activity with their own purpose, so the builder should document that purpose and minimise what is kept[9].
 - Retrieval index over documents: where the index holds personal data from company files, the builder should assess necessity and consider less intrusive alternatives[9].
@@ -139,6 +145,9 @@ A data protection impact assessment is an important element of accountability wh
 A provider's AI Act declaration of conformity may not be conclusive under the GDPR, but authorities may take it into account when investigating a specific model[9].
 The sources available for this section do not address international transfers in detail, so transfers should be checked against the GDPR's transfer rules.
 Open questions include how authorities will test anonymity claims, how erasure from a model can be shown, and how the Opinion's scenarios apply to specific cases.
+
+![Three-step flow: lawful interest, necessity, balancing, with notes on reasonable expectations and mitigating measures at the balancing step and the right to object at the end.](https://atle.dev/static/agentswarm/ai-regulation-2/legitimate-interest-three-step.svg)
+*Figure 3. All three steps must be passed; mitigating measures and reasonable expectations feed into the last step, and the right to object remains afterwards.*
 
 ## Copyright and training data: EU exceptions, US fair use and where the cases stand
 
