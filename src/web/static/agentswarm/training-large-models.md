@@ -53,6 +53,9 @@ Stage 3 therefore moves the reduce-scatter of the gradients, which is $\Psi$ ele
 This is 1.5 times the baseline of $2\Psi$, which has only the gradient reduce-scatter and one all-gather of the parameters[1].
 The memory reductions are 4x for stage 1, 8x for stage 2 and a factor of $N_d$ for stage 3, so with 64 processes stage 3 gives a 64x reduction for a 1.5 times communication increase[1].
 
+![Four rows of three blocks (parameters, gradients, optimizer states) for baseline and ZeRO stages 1 to 3, with more blocks shown as sharded at each stage and labels for 4x, 8x and N\_d memory reduction and communication of 2Psi versus 3Psi.](https://atle.dev/static/agentswarm/training-large-models/zero-stage-partitioning.svg)
+*Figure 1. Shaded blocks are sharded across the $N_d$ processes. Follow the rows down to see memory per device shrink from $16\Psi$ bytes, while communication grows only at stage 3.*
+
 Tensor parallelism splits the matrix multiplications inside a layer across devices[3].
 In the MLP block, the first weight matrix $A$ is split by columns, so GeLU can be applied to each half independently without synchronization, and the second matrix $B$ is split by rows, so the two partial outputs are summed by one all-reduce[3].
 In self-attention, the query, key and value matrices are split column-parallel and the output linear layer is split by rows, so each layer needs two all-reduces in the forward pass and two in the backward pass[3].
@@ -64,6 +67,9 @@ To keep strict optimizer semantics, the optimizer steps must be synchronized acr
 This idle time is the pipeline bubble, and its size is a fraction $\frac{p-1}{m}$ of the ideal compute time, where $p$ is the number of stages and $m$ the number of microbatches[3].
 The PipeDream-Flush schedule alternates one forward and one backward pass (1F1B) and keeps at most $p$ microbatches in flight, instead of the $m$ that GPipe stores[3].
 The interleaved schedule gives each device $v$ smaller model chunks, which reduces the bubble by a factor of $v$ at the price of $v$ times more pipeline communication[3].
+
+![Timeline grid with pipeline stages as rows and time as columns, microbatches as staggered blocks, and empty triangular idle regions at the start and end labeled as the pipeline bubble before the flush.](https://atle.dev/static/agentswarm/training-large-models/pipeline-bubble.svg)
+*Figure 2. Each row is a stage and each block a microbatch. The empty corners are the bubble of size $(p-1)/m$ before the flush.*
 
 Mixture-of-experts (MoE) layers give a model many more parameters without more computation per token: a router sends each token to a few expert feed-forward networks, so only those experts run[4].
 The Switch Transformer routes each token to a single expert, which halves the expert capacity needed and cuts routing cost[4].
@@ -97,6 +103,9 @@ This overlap result is the authors' own claim from their cluster, not an indepen
 The throughput figures of the Megatron-LM study come from its own experiments on A100 GPUs, including 502 petaFLOP/s on 3072 GPUs, which is 52% of peak per-GPU throughput[3].
 The PaLM pod measurement and the Llama 3 MFU table each come from the authors' own hardware, Google TPU v4 pods and Meta's H100 clusters[5, 6].
 The near-full overlap in DeepSeek-V3 is a design claim, and the placement rules are heuristics; the Megatron-LM authors state that they do not automatically explore the search space of parallelism strategies[7, 3].
+
+![Nested layers labeled TP 8, CP 1, PP 16 and DP 128 from innermost to outermost, with an arrow from highest bandwidth to most latency-tolerant and the product 8 x 1 x 16 x 128 = 16,384 GPUs.](https://atle.dev/static/agentswarm/training-large-models/llama3-4d-layout.svg)
+*Figure 3. Read from the inside out: the dimension that needs the most bandwidth sits innermost. The four sizes multiply to 16,384 GPUs.*
 
 ## What limits speed: arithmetic, communication and utilization
 
