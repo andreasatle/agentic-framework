@@ -243,6 +243,9 @@ Stage 10 is sampling: top-k sampling keeps the k highest-probability tokens, whi
 With $p=0.9$, the sorted cumulative sums are $0.52, 0.71, 0.83, 0.91$, so the kept set is the top four entries, IDs 0, 1, 2 and 3.
 The chosen token is appended, and the loop repeats until the context is generated or an end-of-sequence token is produced[2].
 
+![Bar chart of Cumulative probability. Top 1 token: 0.52; Top 2 tokens: 0.71; Top 3 tokens: 0.83; Top 4 tokens: 0.91.](https://atle.dev/static/agentswarm/llm-inside/nucleus-cumulative-chart.svg)
+*Figure 4. Adding tokens in order of probability, the cumulative probability first reaches the p = 0.9 threshold at the fourth token (0.91), so IDs 0 to 3, four of the six tokens, are kept. The numbers are invented.*
+
 Stage 11 is the next step with the KV cache: the keys and values of positions 0 to 2 are stored, so the new token computes only its own query, key and value and attends to the cached keys and values[1, 2].
 The cache makes each step O(T) in attention rather than O(T^2), and its memory grows with sequence length, layers and heads[1].
 
