@@ -25,6 +25,9 @@ A span is one timed operation, and every span except the root references a paren
 In the refund example, a root invoke_agent span holds a plan span with its LLM call, an execute_tool lookup_order span, a nested invoke_agent refunds-agent span with an execute_tool issue_refund span, and a final chat span that writes the reply[1].
 Crossing process boundaries requires trace context propagation in headers; without it, the traces stay disconnected and must be correlated by ID afterwards[1].
 
+![Tree diagram with a root invoke\_agent span. Its children are plan with an LLM call, execute\_tool lookup\_order, a nested invoke\_agent refunds-agent containing execute\_tool issue\_refund, and a final chat span.](https://atle.dev/static/agentswarm/ai-in-production/refund-trace-span-tree.svg)
+*Figure 1. One refund run as a trace: each box is a span, and nesting shows which operation called which.*
+
 For each LLM call, the source's explicit guidance covers the LLM span's input and output messages, which show what the model received and returned[1].
 The source tracks the duration of each LLM, tool and memory span, and it places cost at the gateway layer rather than on the agent span[1].
 It does not prescribe per-call model version or per-call cost capture.
@@ -155,6 +158,9 @@ In a FrugalGPT cascade, a query goes to the cheapest model first, a learned scor
 Let $c_i$ be the cost of stage $i$, $a_i$ the probability that stage $i$ answers and is accepted, and $p_i$ the probability that a query reaches stage $i$, with $p_1 = 1$.
 The source states the cascade's average cost as a budget constraint on the expected sum of stage costs, $\mathbb{E}[\sum_i \text{cost}_i] \leq b$, and the reaching-probability form below is our derivation from that expectation[6].
 
+![Flow diagram: a query goes to model 1, then a scoring function, then a threshold check. Passing leads to accepting the answer; failing leads to model 2, then the same check, then model 3.](https://atle.dev/static/agentswarm/ai-in-production/frugalgpt-cascade-flow.svg)
+*Figure 2. Each stage answers only if its score clears $\tau_i$; otherwise the query moves on, so stage $i$ is reached with probability $p_i$.*
+
 $$
 \mathbb{E}[\text{cost}] = \sum_{i=1}^{m} p_i\, c_i, \qquad p_{i+1} = p_i\,(1 - a_i)
 $$
@@ -201,6 +207,9 @@ Suppose the end-to-end p99 target is 6 seconds, the TTFT timeout is 2 seconds an
 If the first attempt stalls at the 2-second timeout, a retry after a random wait of up to 1 second starts at about 3 seconds, and a second attempt could finish near 6 seconds, which leaves no room for a fallback.
 So the remaining deadline, not the attempt count, should decide whether a fallback runs.
 The source is an AWS practitioner guide on SDK retries, not an LLM-specific measurement, so the example's numbers are arithmetic and the recommended values are practitioner advice[11].
+
+![Timeline from 0 to 6 seconds showing a first attempt ending at the 2-second timeout, a wait of up to 1 second, a second attempt from about 3 to 6 seconds, and the 6-second deadline with no room left for a fallback.](https://atle.dev/static/agentswarm/ai-in-production/retry-deadline-timeline.svg)
+*Figure 3. The first attempt stalls until the 2-second timeout, the jittered wait pushes the retry to about 3 seconds, and the second attempt runs up to the 6-second deadline.*
 
 ## Releasing a prompt or model change safely
 
