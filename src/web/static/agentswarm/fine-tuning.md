@@ -45,6 +45,9 @@ Counting the entries of $B$ ($d\cdot r$) and $A$ ($r\cdot k$), one matrix has $d
 For a square $4096\times 4096$ matrix with $r=8$, a full update has $16{,}777{,}216$ parameters, while LoRA has $2\cdot 4096\cdot 8 = 65{,}536$, about 0.4% of the full count (this arithmetic is ours).
 After training, $W = W_0 + BA$ can be computed and stored, so inference runs with no additional latency compared with a fully fine-tuned model[5].
 
+![Diagram of LoRA. Input x goes into a frozen W0 block and, in parallel, into a small trainable A block then a small trainable B block. The two outputs are summed to give h.](https://atle.dev/static/agentswarm/fine-tuning/lora-frozen-plus-update.svg)
+*Figure 1. Look at the two parallel paths: the wide frozen $W_0$ and the narrow trainable $B$ and $A$, whose outputs add to give $h$.*
+
 The authors hypothesize that the weight change during adaptation has a low intrinsic rank; this is a hypothesis, not a proven result[5].
 Their rank experiments on GPT-3 175B are empirical: adapting $W_q$ and $W_v$ with rank one performed competitively, and the top singular directions of the rank-8 and rank-64 updates overlapped[5].
 The authors caution that a small rank is not expected to work for every task, such as one in a different language than pretraining[5].
@@ -76,6 +79,9 @@ In the forward pass, each 4-bit NF4 weight is dequantized to BFloat16 just befor
 In the backward pass, gradients pass through the dequantized frozen weights to reach the adapters, but weight gradients are computed only for the 16-bit LoRA parameters[4].
 The TRL documentation exposes these choices through BitsAndBytesConfig options such as load_in_4bit, nf4 and double quantization[6].
 
+![Diagram with a forward path from a frozen 4-bit NF4 weight, dequantized to BFloat16, through a matrix multiplication with a 16-bit LoRA term added. A backward path sends gradients through the frozen weights to the 16-bit LoRA adapters, which are the only parameters updated.](https://atle.dev/static/agentswarm/fine-tuning/qlora-forward-backward.svg)
+*Figure 2. Follow the forward arrows left to right and the gradient arrows back: the 4-bit weights are only passed through, and only the LoRA adapters are updated.*
+
 On MMLU (Massively Multitask Language Understanding), 5-shot accuracy after finetuning LLaMA 7B to 65B on Alpaca and FLAN v2, NF4 with double quantization matched BFloat16 (53.1 versus 53.0 averaged over the table), while FP4 was about one point behind[4].
 The paper reports that LoRA adapters reach full 16-bit finetuning performance on the academic benchmarks it tests, and leaves the tradeoffs of other parameter-efficient methods to future work[4].
 The paper gives no hard measurements for paged optimizers, since paging occurs only on rare long mini-batches[4].
@@ -97,6 +103,9 @@ $$
 Here labelers ranked $K$ responses per prompt, with $K$ between 4 and 9, and the factor $1/\binom{K}{2}$ averages over the pairs per prompt[1].
 This pairwise loss follows the Bradley-Terry preference model, in which the reward difference gives the log odds that one response is preferred to the other[1, 7].
 Step 3 optimizes the policy $\pi_\phi^{RL}$, with parameters $\phi$, using PPO (proximal policy optimization) against the reward, with a per-token KL penalty to the SFT model[1].
+
+![Flow diagram of three RLHF steps. Step 1, supervised fine-tuning gives the SFT model. Step 2, ranked completions train a reward model. Step 3, a PPO policy is optimized against the reward, with a KL penalty arrow linking it back to the SFT model.](https://atle.dev/static/agentswarm/fine-tuning/rlhf-three-steps.svg)
+*Figure 3. Trace the flow from demonstrations to the SFT model, to the reward model trained on ranked pairs, to the PPO policy that is pulled back toward the SFT model by the KL penalty.*
 
 $$
 \mathbb{E}_{(x,y)\sim D_{\pi_\phi^{RL}}}\left[r_\theta(x,y)-\beta\log\frac{\pi_\phi^{RL}(y\mid x)}{\pi^{SFT}(y\mid x)}\right]+\gamma\,\mathbb{E}_{x\sim D_{pretrain}}\left[\log\pi_\phi^{RL}(x)\right]
