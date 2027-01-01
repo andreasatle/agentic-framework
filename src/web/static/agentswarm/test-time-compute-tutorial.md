@@ -283,6 +283,9 @@ The R1 pipeline adds stages to fix this (DeepSeek-AI, 2025, p. 2)(DeepSeek-AI, 2
 (4) a final RL stage with rule-based rewards for reasoning and reward models for general data (DeepSeek-AI, 2025, p. 8).
 [shown experimentally] The language-consistency reward slightly lowers benchmark scores but keeps output readable (DeepSeek-AI, 2025, p. 36).
 
+![An orange box for R1-Zero (pure RL on base model, poor readability, mixes English and Chinese) stands beside a vertical chain of four green boxes: cold-start data, reasoning RL, rejection sampling and SFT, and final RL.](https://atle.dev/static/agentswarm/test-time-compute-tutorial/r1-pipeline-stages.svg)
+*Figure 4. R1-Zero applies RL straight to the base model; the R1 pipeline adds four stages to fix its readability and language mixing.*
+
 ### Distillation versus RL on a small model
 
 The authors distill R1's reasoning into smaller dense models (DeepSeek-AI, 2025).
