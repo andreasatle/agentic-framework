@@ -12,6 +12,9 @@ Consider an assistant that summarises a web page and can also send emails.
 The page may contain text hidden from the reader, such as white text on a white background or non-printing Unicode characters, that gives the model instructions the user never sees[3].
 When the user asks for a summary, the model may obey the hidden text and call the email tool, while the summary still looks normal[2, 1].
 
+![Diagram: a user asks an assistant for a summary. The assistant reads a web page with hidden instructions from an attacker. It returns a normal-looking summary to the user and also calls the email tool unseen.](https://atle.dev/static/agentswarm/guardrails/hidden-text-email-attack.svg)
+*Figure 1. Follow the hidden text in the page: the user sees only the normal summary, while the model also calls the email tool.*
+
 The papers report several kinds of harm.
 The first is data theft, where the model is steered to find private data and send it out, for example through an image whose URL carries the data[3].
 The second is unintended actions with the user's credentials, such as sending phishing links to colleagues from a trusted account[3].
@@ -55,6 +58,9 @@ CaMeL is a design that wraps the model in a custom interpreter, which extracts t
 The interpreter attaches capabilities, which record each value's sources and allowed readers, and checks security policies before each tool call[4].
 A policy can block a send action whose recipient may not read the data, which stops exfiltration over unauthorised flows; in a real deployment the blocked action would require user confirmation[4].
 
+![Diagram of CaMeL: the trusted user query feeds an interpreter that sets control and data flow. Untrusted data goes to a quarantined model without tools. Values carry capabilities. A policy check gates each tool call and blocks unauthorised sends.](https://atle.dev/static/agentswarm/guardrails/camel-architecture.svg)
+*Figure 2. Notice that the untrusted data reaches only the quarantined model, never the plan, and that the policy check sits in front of every tool call.*
+
 The security guarantee follows from the design: the authors state that no policy violation can take place, a property of the architecture rather than of the model's behaviour[4].
 The authors list formal verification of the interpreter as future work, so the guarantee is argued from the design rather than machine-checked[4].
 The measurements are experimental: on AgentDojo with particular models, CaMeL solved 77% of tasks against 84% undefended, and successful attacks fell from 300 to 0 for Gemini 2.5 Pro[4].
@@ -90,6 +96,9 @@ The prompt injection samples and the jailbreaks came from two different datasets
 Per detector, the attack success rate on prompt injections differed widely: Protect AI v1 reached 95.18%, Protect AI v2 67.87%, Azure Prompt Shield 62.91%, Vijil Prompt Injection 14.76%, and Meta Prompt Guard 2.76%[5].
 The authors' explanation, that training blind spots and tokenizer exposure cause these differences, is a hypothesis that the experiments suggest but do not test directly[5].
 Llama Guard's authors note that, as an LLM, it may itself be susceptible to prompt injection that could alter or bypass its intended use[6].
+
+![Bar chart of Attack success rate on prompt injections (%). Protect AI v1: 95.18%; Protect AI v2: 67.87%; Azure Prompt Shield: 62.91%; Vijil Prompt Injection: 14.76%; Meta Prompt Guard: 2.76%.](https://atle.dev/static/agentswarm/guardrails/detector-evasion-rates.svg)
+*Figure 3. Compare the bars: the share of modified injections that slipped past each detector runs from 95.18% down to 2.76%.*
 
 The practical conclusion is to use a filter as one cheap layer that catches obvious attacks, never as the only layer.
 A pass from a filter does not prove that an injected instruction is harmless, so the design-level limits described in the section on design-level defences must still apply.
@@ -162,6 +171,9 @@ It samples several responses to the same prompt and scores each sentence of the 
 The idea is that hallucinated facts tend to diverge across samples while known facts recur[11].
 The score is an inconsistency score: 0.0 means the sentence is grounded in the samples, and 1.0 means it is unsupported[11].
 The best variant, SelfCheckGPT-Prompt, asks a language model whether each sentence is supported by one sample, answering Yes or No, mapped to 0.0 and 1.0, with unclear outputs mapped to 0.5[11].
+
+![Flow diagram: a prompt yields a main response and several samples. A language model judges each main-response sentence against a sample, answering Yes, No or unclear, mapped to 0.0, 1.0 or 0.5 as the inconsistency score.](https://atle.dev/static/agentswarm/guardrails/selfcheckgpt-scoring-flow.svg)
+*Figure 4. Follow one sentence from the main response through the check against a sample to its score between 0.0 and 1.0.*
 
 Unlike grey-box measures, the method needs no token-level probabilities[11].
 On the authors' annotated GPT-3 passages, SelfCheckGPT-Prompt detected non-factual sentences better than GPT-3's own average negative log probability, a grey-box baseline, with an area under the precision-recall curve (AUC-PR) of 93.42 against 83.21[11].
