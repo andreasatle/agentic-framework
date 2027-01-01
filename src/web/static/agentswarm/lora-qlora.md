@@ -30,6 +30,9 @@ At initialization $B = 0$, so $\partial L/\partial A = 0$ at step one, while $\p
 Setting both $A$ and $B$ to zero would give a saddle with zero gradient in both factors, so no signal would reach either matrix, which is why $A$ is random (derived here).
 Because $W = W_0 + (\alpha/r) B A$ can be computed once and stored, the deployed model has no added inference latency compared to a fully fine-tuned model, by construction[1].
 
+![Block diagram: input x splits into a frozen W\_0 box and a chain of two trainable boxes A then B with an alpha over r scale; both outputs join at a sum node producing h.](https://atle.dev/static/agentswarm/lora-qlora/lora-adapter-layout.svg)
+*Figure 1. The frozen W\_0 path and the thin trainable A-then-B path run in parallel and are summed. Only the thin path is trained.*
+
 ## Why the weight change is assumed low rank, and the evidence
 
 The hypothesis is that the update $\Delta W$ to a pretrained matrix $W_0$ has a low intrinsic rank[1].
@@ -111,6 +114,9 @@ For a block with entries w_i, i in I, the constant is c = max_i |w_i|, and each 
 Each normalized x_i is then assigned the index of the nearest code value, so the stored state is the 4-bit index per weight plus the constant c[6].
 Dequantization computes w_i approximately equal to c q(x_i), where q(x_i) is the code value at the stored index[6].
 
+![Flow diagram: block of weights, absmax constant c, normalize to (-1,1), nearest code value gives 4-bit index; stored indices and c are dequantized by multiplying the code value by c.](https://atle.dev/static/agentswarm/lora-qlora/absmax-block-quantization.svg)
+*Figure 2. Follow one block from weights to stored indices and back. Only the 4-bit indices and the constant c are kept.*
+
 NormalFloat (NF4) is a 4-bit data type whose 16 values are quantiles of a normal distribution normalized into [-1, 1][2].
 The authors estimate the quantiles of N(0,1) and split them into an asymmetric negative and positive part so that zero is exactly representable[2].
 The authors state that this data type is information theoretically optimal for zero-centered normal data, in the sense that each quantization bin receives an equal expected number of values[2].
@@ -186,6 +192,9 @@ Let s be the quantizer step of a group, the spacing between adjacent grid values
 If W_q lies exactly on the grid, W_q + delta rounds back to W_q's code whenever |delta_ij| < s/2 under round-to-nearest, so the error bound is |error_ij| <= s/2 for entries inside the clip range (derived here).
 Entries of delta that are small compared with s are therefore erased, while entries whose sum crosses s/2 flip by a full step (derived here).
 
+![Number line with evenly spaced grid points a distance s apart and the base weight on one point. A short arrow within half a step returns to the same point. A longer arrow past half a step lands on the next point.](https://atle.dev/static/agentswarm/lora-qlora/fused-update-on-grid.svg)
+*Figure 3. Compare the two arrows. The short update is rounded away, and the longer one crosses the s/2 boundary and moves a whole step.*
+
 Merging the adapter back into 16-bit, as QLoRA does, leaves the deployed model non-4-bit and slower, so the training-time and deployment-time models differ[11].
 QA-LoRA's motivation is an imbalance of degrees of freedom: each column of the pre-trained weight has one scale and one zero parameter but many more LoRA parameters[11].
 QA-LoRA partitions each column into L groups with their own scale and zero factor, and sums the input within each group so that only L inputs reach A, so the adapter can be absorbed into the zero-points[11].
@@ -193,6 +202,9 @@ The authors claim no loss of accuracy at merge, which is their claim rather than
 On 5-shot MMLU with LLaMA-7B and Alpaca, QA-LoRA at 4 bits scores 39.4 against 38.4 for QLoRA with FP16 inference and 36.0 for QLoRA with GPTQ at 4 bits, and at 2 bits it scores 27.5 against 25.8 for QLoRA with GPTQ (measured by the authors)[11].
 The merged model stays in INT4, so inference is more than 50% faster than QLoRA, which converts back to FP16[11].
 Quantization-aware training, which simulates quantization in the forward pass, generally narrows the gap to floating-point accuracy more than post-training quantization at low bit widths[12].
+
+![Grouped bar chart. At 4 bits: QA-LoRA 39.4, QLoRA with FP16 inference 38.4, QLoRA with GPTQ 36.0. At 2 bits: QA-LoRA 27.5, QLoRA with GPTQ 25.8.](https://atle.dev/static/agentswarm/lora-qlora/qa-lora-mmlu-scores.svg)
+*Figure 4. MMLU accuracy by method at 4 and 2 bits. In each group the QA-LoRA bar is the tallest.*
 
 ## Are results identical across hardware and frameworks?
 
