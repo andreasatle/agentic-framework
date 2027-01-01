@@ -9,6 +9,9 @@ Retrieval-augmented generation (RAG) supplies external documents, so the answer 
 In RAG, information retrieval (IR) selects documents likely to help answer the question, and a language model then generates an answer from them[1].
 The pipeline in this tutorial has five stages: chunk and index the corpus offline, run first-stage retrieval, fuse scores from several retrievers, rerank the top candidates, and generate from a prompt holding the chosen chunks.
 
+![Flow diagram of five boxes: chunk and index (offline), first-stage retrieval, fuse scores, rerank top candidates, generate from prompt. The query enters at first-stage retrieval.](https://atle.dev/static/agentswarm/retrieval-done-well/retrieval-pipeline-stages.svg)
+*Figure 1. The five stages of the pipeline: only chunking and indexing happen offline, and the query enters at first-stage retrieval.*
+
 A bi-encoder encodes the query and each document separately into dense vectors, and scores a pair by the dot product or cosine of the two vectors[1].
 Because document vectors do not depend on the query, they can be computed once and stored in an index.
 Queries are encoded, and the closest stored vectors are returned[2].
@@ -50,6 +53,9 @@ The cost is storage, because repeated text is embedded and indexed more than onc
 Suppose a chunk ends after "The refund window is 30 days." and the next begins with "Unused items are excluded."
 Neither chunk alone answers "How long is the refund window for unused items?", but with overlap the second chunk repeats the first sentence and can answer it.
 
+![Two rows of chunks. Without overlap, the refund window sentence is in chunk 1 and the exclusion sentence in chunk 2, so neither answers the question. With overlap, chunk 2 repeats the refund sentence and can answer.](https://atle.dev/static/agentswarm/retrieval-done-well/chunk-overlap-refund.svg)
+*Figure 2. Without overlap the answer is split across two chunks; with overlap the second chunk repeats the first sentence, at the price of storing it twice.*
+
 - Fixed-size splitting cuts by character count and ignores sentence ends, which suits text with no structure such as transcripts[4].
 - Recursive splitting tries paragraph, line, space and character separators in order, so no chunk straddles a paragraph break[4].
 - Structure-aware splitting honours the headings and paragraphs an author marked, and paragraph-group chunking roughly doubled ranking quality against fixed character chunking across 1,080 configurations[4].
@@ -82,6 +88,9 @@ In a vector database, a hybrid query is one request with a sparse and a dense su
 The Qdrant demo prefetches the top 3 by BM25 and the top 3 by dense similarity, then applies an RRF fusion query to merge them[5].
 OpenSearch reports that RRF scored 3.86% lower NDCG@10 than score-based hybrid across six BEIR datasets, a measured result on one cluster rather than a general law[7].
 
+![Diagram with BM25 ranking A, B, C and dense ranking B, D, A, joined by lines to a fused RRF ranking: B 0.0325, A 0.0322, D 0.0161, C 0.0159.](https://atle.dev/static/agentswarm/retrieval-done-well/rrf-worked-example.svg)
+*Figure 3. Two rankings are fused with $k=60$. $B$ is second in BM25 and first in dense search, so it ends above $A$.*
+
 ## Reranking: spending more compute on fewer candidates
 
 A two-stage pipeline splits the work between a cheap first stage that favours recall and an expensive second stage that favours precision[8].
@@ -109,6 +118,9 @@ $$
 Here $E_q(q_i)$ is the embedding of query token $i$ and $E_d(d_j)$ is the embedding of document token $j$[10].
 Document token vectors are precomputed offline, but storing one vector per token needs far more space than one vector per document[10].
 On BEIR, ColBERT beat BM25 on 9 of 18 datasets, and the authors suggest that cross-attention-like operations matter for out-of-distribution generalization[6].
+
+![Three panels comparing a bi-encoder with one vector each, a cross-encoder taking query and passage jointly, and ColBERT with per-token embeddings matched by MaxSim.](https://atle.dev/static/agentswarm/retrieval-done-well/cross-vs-late-interaction.svg)
+*Figure 4. Compare where query and document meet: never in the bi-encoder, inside one model in the cross-encoder, and token by token through MaxSim in ColBERT.*
 
 The third family uses large language models as listwise rerankers, which output a ranked permutation of a group of passages rather than a score[8].
 Because a model's context is limited, the authors slide a window over the candidates, rerank from the back of the list to the front, and report that GPT-4 with this permutation prompt beats supervised systems on nearly all datasets[8].
