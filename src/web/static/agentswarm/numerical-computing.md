@@ -31,6 +31,9 @@ For the TPU the ridge point, where the slanted line meets the flat ceiling, lies
 On an A100 GPU, high-bandwidth memory (HBM) offers 1.5 to 2.0 TB/s, while on-chip SRAM is an order of magnitude faster but many orders of magnitude smaller[4].
 Softmax and normalization are memory-bound, so an unfused implementation reads and writes the whole tensor several times[1, 5].
 
+![Roofline plot: a slanted line labelled B times I rises and meets a flat ceiling P peak at the ridge point, about 1350 operations per byte for the TPU. Left of it is memory-bound, right of it compute-bound.](https://atle.dev/static/agentswarm/numerical-computing/roofline-model.svg)
+*Figure 1. Left of the ridge point an operation is limited by memory bandwidth, $B \times I$; right of it, by the peak compute rate $P_{\text{peak}}$.*
+
 The safe softmax subtracts the maximum for stability and takes three passes over the input, so it makes four memory accesses per element[5].
 The online algorithm calculates both the maximum value $m$ and the normalization term $d$ in a single pass over the input vector, at the negligible additional cost of two operations per vector element, reducing memory accesses from 4 to 3 per element[5].
 On a Tesla V100 with 32-bit floats this gave up to 1.3x speedup for large inputs, a measured result on one GPU[5].
@@ -89,6 +92,9 @@ The optimizer therefore accumulates updates in fp32, and a rounded 16-bit copy i
 A second cause is a weight at least 2048 times larger than its update, which shifts the update out of fp16's 10-bit mantissa; computing the update in fp32 avoids this too[2].
 On a Mandarin speech model, updating fp16 weights gave 80% relative accuracy loss, while the fp32 master copy matched fp32 training[2].
 
+![Number line with weight w and the next grid point w plus epsilon. A short update arrow is rounded back to w under nearest rounding, while stochastic rounding sends it to w plus epsilon with probability theta.](https://atle.dev/static/agentswarm/numerical-computing/fp16-update-cancellation.svg)
+*Figure 2. The same small update $\Delta w$ is always erased by nearest rounding but moves the weight by $\epsilon$ with probability $|\Delta w|/\epsilon$ under stochastic rounding.*
+
 The second part is which operations stay wide.
 Large reductions, such as sums in batch-normalization statistics and softmax layers, should be carried out in fp32, while point-wise operations are memory-bandwidth limited and may use either format[2].
 Matrix products run narrow, and their partial products accumulate into an fp32 value that is converted to fp16 before it is written to memory; without this wide accumulation some fp16 models did not match baseline accuracy[2].
@@ -102,6 +108,9 @@ Overflow yields infinities and NaNs that irreversibly damage the weights, so the
 Automatically adjusting $S$ during training is listed by the source as future work[2].
 The bfloat16 study argues that bfloat16 needs no loss scaling because its exponent range equals that of fp32, so small gradients stay representable without tuning[7].
 Across image, speech, language and recommendation models, bfloat16 training matched fp32 results with no hyper-parameter changes; for example, ResNet-50 reached 74.7% top-1 in fp32 and the bfloat16 emulation follows it almost exactly[7].
+
+![Flow from loss through multiplication by S, back-propagation, division by S, to weight update, above an exponent axis showing gradients shifted up from the underflow-to-zero region into the fp16 range, with overflow above 65,504.](https://atle.dev/static/agentswarm/numerical-computing/loss-scaling-range-shift.svg)
+*Figure 3. Scaling by $S$ lifts small gradients out of the underflow zone, but $S$ times the largest gradient must stay below 65,504.*
 
 The fourth part is stochastic rounding, which targets cancellation directly.
 With grid spacing $\epsilon$ and $\lfloor x \rfloor$ the largest grid multiple at or below $x$, it returns $\lfloor x \rfloor$ with probability $1-\theta$ and $\lfloor x \rfloor+\epsilon$ with probability $\theta = (x-\lfloor x \rfloor)/\epsilon$[9].
@@ -164,6 +173,9 @@ When the gradient root mean square is on the order of $\epsilon$, the update shr
 In a 4.8-billion-parameter model at learning rate 0.3, lowering $\epsilon$ from $10^{-8}$ to $10^{-15}$ improved the loss and avoided the collapse, while raising it to $10^{-6}$ caused divergence[16].
 The authors believe the improvement will grow at scale; this is their hypothesis.
 The sources do not test what happens when the second moment underflows to zero in a 16-bit format, so that case is not established here.
+
+![Three panels: a left-to-right addition chain with bound n minus 1 times u, a balanced addition tree with bound log2 n times u, and a chain with a correction term with bound about 2u.](https://atle.dev/static/agentswarm/numerical-computing/summation-error-bounds.svg)
+*Figure 4. Compare the structure of each summation and the factor multiplying $u\sum_i |x_i|$ in its worst-case bound.*
 
 ## When a training run goes wrong
 
