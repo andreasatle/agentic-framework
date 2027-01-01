@@ -5,6 +5,9 @@
 A language model is a model of the probability of the next token given the previous ones, and a GPT-style model produces text by repeating one loop[1, 2].
 The loop turns text into token IDs, adds embeddings and positional signals, passes the vectors through a stack of transformer blocks, scores the vocabulary with logits, samples one token, and appends it to the input[1, 2].
 
+![Flow diagram of the generation loop: text, token IDs, embeddings plus position, transformer blocks, logits, sampling, new token, with an arrow looping back to the input.](https://atle.dev/static/agentswarm/llm-inside/generation-loop.svg)
+*Figure 1. One pass through the pipeline yields one token, which is appended to the context before the loop runs again.*
+
 ```text
 text -> token IDs -> embeddings + position -> [transformer blocks x L] -> logits over vocabulary -> sampling -> one new token
                                                                                                               |
@@ -94,6 +97,9 @@ As a toy example with three tokens and $d_k = 2$ (illustrative numbers, not from
 The raw scores $QK^{\top}$ are $\begin{pmatrix}1&0&1\\0&1&1\\1&1&2\end{pmatrix}$; after masking and dividing by $\sqrt{2}\approx1.41$, row 1 sees only itself and outputs $(1,0)$.
 Row 2 sees positions 1 and 2, with scaled scores $0$ and $0.71$, so its softmax is $(0.33, 0.67)$ and its output is $(0.33, 0.67)$.
 Row 3 sees all three keys, with scores $(0.71, 0.71, 1.41)$, so its softmax is about $(0.25, 0.25, 0.50)$ and its output is about $(0.75, 0.75)$.
+
+![A three-by-three attention weight grid with the upper triangle masked as minus infinity, showing softmax weights per row and the resulting output vectors.](https://atle.dev/static/agentswarm/llm-inside/causal-mask-toy-attention.svg)
+*Figure 2. Masked cells get zero weight, so each row's weights sum to 1 over the positions it can see. Row 3 sees all three keys.*
 
 Multi-head attention splits the projections into $h$ heads of size $d_{head}$, runs them in parallel, concatenates the results and projects them with $W^O$: $\mathrm{MultiHead}(Q,K,V)=\mathrm{Concat}(\mathrm{head}_1,\ldots,\mathrm{head}_h)W^O$, where $\mathrm{head}_i = \mathrm{Attention}(QW_i^Q, KW_i^K, VW_i^V)$[3].
 The original Transformer uses $h=8$ heads with $d_k=d_v=d_{model}/h=64$, so the total computational cost is similar to that of one full-size head[3].
@@ -186,6 +192,9 @@ Temperature $t$ divides each logit $u_l$ before the softmax, so that $p(x = V_l)
 For illustration, take logits $(2, 1, 0)$: at $t = 1$ the probabilities are about $(0.67, 0.24, 0.09)$, at $t = 0.5$ they sharpen to about $(0.87, 0.12, 0.02)$, and at $t = 2$ they flatten to about $(0.51, 0.31, 0.19)$.
 These are our own computed numbers, not results from the sources.
 Lower temperature skews the distribution toward high-probability tokens, which implicitly lowers the mass in the tail[9].
+
+![Bar chart of Probability of the token. Token 1 (logit 2): t = 0.5 0.87, t = 1 0.67, t = 2 0.51; Token 2 (logit 1): t = 0.5 0.12, t = 1 0.24, t = 2 0.31; Token 3 (logit 0): t = 0.5 0.02, t = 1 0.09, t = 2 0.19.](https://atle.dev/static/agentswarm/llm-inside/temperature-sharpening-chart.svg)
+*Figure 3. Same logits $(2, 1, 0)$ at three temperatures: at $t = 0.5$ the top token takes most of the mass, and at $t = 2$ the bars are nearly even. Numbers are illustrative.*
 
 Top-k sampling keeps the $k$ most probable tokens, renormalises their probabilities, and samples from them[9].
 A fixed $k$ is its weakness, because the next-token distribution can be flat over tens or hundreds of options in some contexts and concentrated on one or a few tokens in others[9].
