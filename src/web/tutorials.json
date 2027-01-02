@@ -1,5 +1,12 @@
 [
  {
+  "href": "/static/agentswarm/open-latent-models.html",
+  "title": "Open Language Models That Reason in Hidden States by Looping Blocks, and How to Fine-Tune Them",
+  "date": "2027-01-01",
+  "summary": "For an AI practitioner who knows how a transformer works and has used LoRA, and has one machine with 24 GB of memory and perhaps a rented GPU: what looping is, and what 'open' means here; the open looped models trained from scratch, one by one; looped models made by converting a base model: GLM-5.4 and the other open conversions; makers' numbers versus independent tests; what runs on one 24 GB machine, and what software supports it; what changes when you fine-tune looped blocks; fine-tuning suggestions: what is tested and what is only reasoned; the alternative: adding a loop to an ordinary pretrained model; the main approaches side by side; when an ordinary model is the better choice; from 25 sources, every cited statement checked (68% of a sampled audit fully supported).",
+  "topic": "research"
+ },
+ {
   "href": "/static/agentswarm/latent-reasoning.html",
   "title": "Latent Reasoning: Letting a Language Model Think in Its Hidden States Instead of in Written Words",
   "date": "2026-12-31",
