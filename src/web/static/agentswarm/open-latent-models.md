@@ -9,6 +9,9 @@ This document uses one inclusion test: a model is open when its weights can be d
 Huginn-0125 has downloadable weights and is released under the Apache-2.0 license[2].
 GLM-5.4 is open under this test, because its weights are published under a license of its own, the GLM-5.4 License[3].
 
+![Left-to-right flow: input tokens, prelude, recurrent core with a loop arrow back to itself labelled 'same weights, applied several times', coda, output. A note says effective depth equals layer applications per token.](https://atle.dev/static/agentswarm/open-latent-models/prelude-core-coda.svg)
+*Figure 1. The core block is applied repeatedly to the hidden state, so layer applications grow while stored parameters stay the same.*
+
 ## The open looped models trained from scratch, one by one
 
 Huginn-0125, from the University of Maryland group (tomg-group-umd), is a 3.5B-parameter model trained on 800B tokens and released under Apache-2.0[2].
@@ -50,6 +53,9 @@ Looping saves weight memory but not compute, because each reuse is a full execut
 At this size the model does not fit a 24 GB machine.
 Other conversions in this survey are the retrofit models described in the later section on adding a loop to an ordinary pretrained model.
 
+![A bar of 78 stored layers split into prelude (26), looped core (28) with a 'run twice' loop arrow, and coda (24), above an execution bar of 26 + 28 + 28 + 24 = 106 layer passes.](https://atle.dev/static/agentswarm/open-latent-models/glm-layer-layout.svg)
+*Figure 2. Stored layers versus layers actually executed: only the middle block is repeated, which saves weight memory but not compute.*
+
 ## Makers' numbers versus independent tests
 
 Three kinds of evidence need to be kept apart: the makers' own benchmarks, third-party tests, and reviews that re-read reported results under a stated matching rule.
@@ -66,6 +72,9 @@ That test is small and uses a few-shot setup and reduced precision, so it is a c
 Huang's review sorts comparisons by what they hold equal, and finds the largest gains in comparisons that leave compute free[13].
 Modest gains of about 1 to 3 benchmark points appear when parameters and per-token compute are both matched, all in mixture-of-experts backbones, while the evidence for dense models at matched compute is mostly negative[13].
 
+![Three stacked rows: compute left free with the largest gains; parameters and per-token compute both matched with modest gains of about 1 to 3 benchmark points, all in mixture-of-experts backbones; dense models at matched compute with mostly negative evidence. A downward arrow beside them shows gains shrinking.](https://atle.dev/static/agentswarm/open-latent-models/matched-compute-ladder.svg)
+*Figure 3. Reading down, the more a comparison holds equal, the smaller the gain from looping.*
+
 No independent evaluation of GLM-5.4 appears in the sources, and TechTimes states that no benchmark scores for the full-scale model have been published[11].
 The sources contain little independent testing of Loopie and Huginn.
 
@@ -79,6 +88,9 @@ Nanbeige4.2-3B has 3B non-embedding parameters and 4B total, and its community G
 Nanbeige4.3-3B has about 3.88B total parameters, and its community GGUF files run from 2.57 GB at Q4_K_M and 2.99 GB at Q5_K_M to 6.30 GB at Q8_K_XL and 8.34 GB at F16[17].
 Loopie-20B-A2B stores about 20B parameters, so its F16 weights alone would take about 40 GB (derived), more than a 24 GB machine holds; quantization or offloading is therefore needed, which is our reasoning and not a tested result[8].
 GLM-5.4 is far too large for a 24 GB machine, and no source reports a run on a machine of that size.
+
+![Bar chart of F16 weight size (GB). Ouro-2.6B: 5.3 GB; Nanbeige4.2-3B: 8.34 GB; Nanbeige4.3-3B: 8.34 GB; Loopie-20B-A2B (derived estimate): 40 GB.](https://atle.dev/static/agentswarm/open-latent-models/weight-memory-vs-24gb.svg)
+*Figure 4. F16 weights of the three small looped models are 5.3 to 8.34 GB, well under the 24 GB a machine holds, while Loopie-20B-A2B's would take about 40 GB. The Loopie figure is a derived estimate (about 20B parameters at F16), not a measurement.*
 
 Hugging Face transformers loads Huginn and Ouro with trust_remote_code=True, and Huginn takes a num_steps argument that sets the rounds at inference[2, 14].
 The Ouro model page lists vLLM and SGLang as serving options[14].
@@ -96,6 +108,9 @@ LoRA writes the update for one frozen matrix as $\Delta = \alpha_r BA$, where $A
 Adapting the loop gives the recursion $h_t = F(h_{t-1}; W + \Delta)$, so the same $\Delta$ acts on a different hidden state at each loop[19].
 Training separate factors at each loop is an alternative that multiplies the adapter parameter count by $K$ at a fixed rank[19].
 The survey describes per-loop or per-step adapters as a way to relax strict weight sharing, and reports that shared weights and per-step LoRA adapters perform within two points of each other in one conversion study[1].
+
+![A chain h0 to hK through loop boxes F(·; W + Δ), all fed by one shared LoRA update Δ. Dashed backward arrows run from the loss ℒ, and each loop contributes one term to the sum that gives ∂ℒ/∂Δ.](https://atle.dev/static/agentswarm/open-latent-models/shared-adapter-loops.svg)
+*Figure 5. The same $\Delta$ feeds every loop, so the loss gradient for $\Delta$ is a sum of one term per loop.*
 
 Because $\Delta$ enters every loop, the gradient of the loss $\mathcal{L}$ with respect to the shared update is a sum of one term per loop, by the chain rule through the recursion (derived here, not measured by any source).
 $$ \frac{\partial \mathcal{L}}{\partial \Delta} = \sum_{t=1}^{K} \frac{\partial \mathcal{L}}{\partial h_K}\,\frac{\partial h_K}{\partial h_t}\,\frac{\partial F(h_{t-1}; W + \Delta)}{\partial \Delta} $$
@@ -116,6 +131,9 @@ Inverse-survival rescaling uses the gate $g_t = b_t/q$, so $E[g_t] = 1$ and the 
 On Ouro-1.4B, unscaled masking reached 84.71% on GSM8K against 87.57% for Loop Dropout over three seeds, in an ablation that uses the same shared adapter and inference procedure[19].
 The main comparison in Table 1 reports 86.53% for Loop Dropout on GSM8K, with the learning rate tuned separately for each method[19].
 The source does not state why that main-table figure differs from the 87.57% ablation figure.
+
+![Three rows over loops 1 to 4. Inference applies Δ in every loop. Masking without rescaling drops some loops and has expected update qΔ, smaller than inference. Loop Dropout gates kept loops with g\_t = b\_t/q, so the expected update is Δ. GSM8K: 84.71% unscaled vs 87.57% Loop Dropout.](https://atle.dev/static/agentswarm/open-latent-models/loop-dropout-rescaling.svg)
+*Figure 6. Compare the expected update in each row: plain masking gives $q\Delta$, rescaling gives the $\Delta$ used at inference.*
 
 ## Fine-tuning suggestions: what is tested and what is only reasoned
 
